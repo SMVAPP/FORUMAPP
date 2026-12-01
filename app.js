@@ -1,0 +1,3344 @@
+/* SPAZI COMUNE — Logica applicativa Web App (Comune di San Martino di Venezze) */
+(() => {
+  const STORAGE_KEY = "spazi_comune_db_v1";
+  const OPERATOR_KEY = "spazi_comune_operator";
+
+  const FACILITIES = {
+    Prenotazioni: {
+      key: "Prenotazioni",
+      view: "forum",
+      name: "Forum San Martino",
+      shortName: "Forum",
+      codeSuffix: "/F",
+      tariffName: "Forum",
+      annualReset: true,
+      causalePagoPA: "UTILIZZO STRUTTURE PUBBLICHE: FORUM SAN MARTINO."
+    },
+    Prenotazioni_CASA: {
+      key: "Prenotazioni_CASA",
+      view: "casa",
+      name: "Centro C.A.S.A. Beverare",
+      shortName: "Centro Casa",
+      codeSuffix: "/C",
+      tariffName: "Centro Casa",
+      annualReset: true,
+      causalePagoPA: "UTILIZZO STRUTTURE PUBBLICHE: CENTRO C.A.S.A. BEVERARE."
+    },
+    Prenotazioni_SALA: {
+      key: "Prenotazioni_SALA",
+      view: "sala",
+      name: "Sala Civica Capoluogo",
+      shortName: "Sala civica",
+      codeSuffix: "/S",
+      tariffName: "Sala civica",
+      annualReset: false, // Numerazione progressiva continua come in Forum.cs
+      causalePagoPA: "UTILIZZO STRUTTURE PUBBLICHE: SALA CIVICA CAPOLUOGO."
+    }
+  };
+
+  let state = {
+    currentView: "dashboard",
+    filters: {
+      search: "",
+      year: "ALL",
+      status: "ALL",
+      calYear: new Date().getFullYear(),
+      calMonth: new Date().getMonth(),
+      calFacility: "ALL",
+      paySubject: "",
+      payYear: "ALL",
+      payFacility: "ALL",
+      payState: "ALL"
+    },
+    db: null
+  };
+
+  // --- INIZIALIZZAZIONE ARCHIVIO ---
+  function loadDatabase() {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.Prenotazioni && parsed.Tariffari) {
+          return parsed;
+        }
+      } catch (e) {
+        console.error("Errore lettura archivio:", e);
+      }
+    }
+    return {
+      meta: {
+        ente: "Comune di San Martino di Venezze",
+        updatedAt: new Date().toISOString(),
+        updatedBy: "Sistema"
+      },
+      Prenotazioni: [],
+      Prenotazioni_CASA: [],
+      Prenotazioni_SALA: [],
+      Anagrafica: [],
+      Associazioni: [],
+      Tariffari: JSON.parse(JSON.stringify(window.SPAZI_SEED.tariffari))
+    };
+  }
+
+  function saveDatabase(reason = "", markDirty = true) {
+    const op = document.getElementById("operatorName").value.trim() || "Operatore";
+    state.db.meta.updatedAt = new Date().toISOString();
+    state.db.meta.updatedBy = op;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
+    if (markDirty) {
+      fsState.hasUnsavedChanges = true;
+    }
+    updateSidebarBadges();
+    updateArchiveBanner();
+    const statusEl = document.getElementById("storageStatusText");
+    if (statusEl) {
+      const time = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+      statusEl.textContent = `Salvato alle ${time}${reason ? " · " + reason : ""}`;
+    }
+  }
+
+  // --- HELPERS FORMATTAZIONE ---
+  const eurFmt = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+  function fmtEur(v) {
+    return eurFmt.format(Number(v) || 0);
+  }
+  function toIsoDateInput(val) {
+    if (!val) return "";
+    const s = String(val).trim();
+    const isoMatch = s.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoMatch) return isoMatch[1];
+    const itMatch = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (itMatch) return `${itMatch[3]}-${itMatch[2].padStart(2, "0")}-${itMatch[1].padStart(2, "0")}`;
+    return "";
+  }
+
+  function fmtDateIt(iso) {
+    if (!iso) return "—";
+    const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("it-IT");
+  }
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function toast(msg) {
+    const c = document.getElementById("toastContainer");
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => t.remove(), 3600);
+  }
+  function nextId(list, key = "ID") {
+    return list.reduce((max, item) => Math.max(max, Number(item[key]) || 0), 0) + 1;
+  }
+
+  // --- MOTORE TARIFFARIO (Porting fedelissimo di Tariffe.cs e Decisioni.cs) ---
+  function selectTariffPlan(facilityName, row) {
+    const useDateStr = row.DAL || row.DATADOMANDA || new Date().toISOString().slice(0, 10);
+    const useDate = new Date(useDateStr);
+    const plans = (state.db.Tariffari || []).filter(p => p.Struttura === facilityName);
+
+    const matching = plans.filter(p => {
+      let refDate = useDate;
+      if (p.Criterio === "Anno di utilizzo") {
+        if (Number(p.Anno) !== useDate.getFullYear()) return false;
+      } else if (p.Criterio === "Data domanda" && row.DATADOMANDA) {
+        refDate = new Date(row.DATADOMANDA);
+      } else if (p.Criterio === "Data autorizzazione" && row.DATAAUTORIZZAZIONE) {
+        refDate = new Date(row.DATAAUTORIZZAZIONE);
+      }
+      const dStart = new Date(p.ValidaDal);
+      const dEnd = new Date(p.ValidaAl);
+      return refDate >= dStart && refDate <= dEnd;
+    });
+
+    if (matching.length === 0) {
+      // Fallback sul tariffario più recente della struttura o sul seed 2026
+      if (plans.length > 0) {
+        return plans.slice().sort((a, b) => Number(b.Anno) - Number(a.Anno))[0];
+      }
+      const seedPlans = (window.SPAZI_SEED && window.SPAZI_SEED.tariffari || []).filter(p => p.Struttura === facilityName);
+      if (seedPlans.length > 0) return seedPlans[0];
+      return { Struttura: facilityName, Anno: new Date().getFullYear(), Delibera: "", Note: "", Righe: [] };
+    }
+    matching.sort((a, b) => new Date(b.ValidaDal) - new Date(a.ValidaDal));
+    return matching[0];
+  }
+
+  function computeBaseRate(line, local, shortUse, days, uses, heat) {
+    if (days < 1 || uses < 1) throw new Error("Giorni e numero utilizzi devono essere almeno 1.");
+    if (line.Unita === "coppia utilizzi") {
+      // 10 euro per 2 utilizzi = 5 euro a utilizzo anche dispari
+      return (Number(line.OrdinariaBreve) * uses) / 2;
+    }
+    if (line.Unita === "giorno riscaldamento") {
+      return (heat ? Number(line.OrdinariaGiorno) : Number(line.OrdinariaBreve)) * days * uses;
+    }
+    const firstDays = local ? Number(line.PrimiGiorniAgevolata) : Number(line.PrimiGiorniOrdinaria);
+    if (firstDays > 0) {
+      const maxG = Number(line.MassimoGiorni) || 0;
+      if (maxG > 0 && days > maxG) {
+        throw new Error(`La tariffa prevede al massimo ${maxG} giorni consecutivi.`);
+      }
+      const rateFirst = local ? Number(line.AgevolataGiorno) : Number(line.OrdinariaGiorno);
+      const rateNext = local ? Number(line.GiorniSuccessiviAgevolata) : Number(line.GiorniSuccessiviOrdinaria);
+      return (Math.min(days, firstDays) * rateFirst + Math.max(0, days - firstDays) * rateNext) * uses;
+    }
+    const unitRate = local
+      ? (shortUse ? Number(line.AgevolataBreve) : Number(line.AgevolataGiorno))
+      : (shortUse ? Number(line.OrdinariaBreve) : Number(line.OrdinariaGiorno));
+    return unitRate * days * uses;
+  }
+
+  function finalizeAmounts(row) {
+    const components = ["COSTOSALA", "COSTOPULIZIA", "COSTOCUCINA", "COSTOPULIZIACUCINA", "COSTOAUDIO", "COSTOCAUZIONE"];
+    const computed = components.reduce((sum, k) => sum + (Number(row[k]) || 0), 0);
+    let approved = computed;
+    if (row.RETTIFICAGIUNTA) {
+      approved = Number(row.IMPORTODELIBERATO) || 0;
+    }
+    row.COSTOCALCOLATO = Math.round(computed * 100) / 100;
+    row.TARIFFATOT = Math.round(approved * 100) / 100;
+    const isFreeOrCancelled = Boolean(row.GRATUITO) || Boolean(row.ANNULLATO);
+    const payable = isFreeOrCancelled ? 0 : row.TARIFFATOT;
+    row.IMPONIBILE = Math.round((payable * 100 / 122) * 100) / 100;
+    row.IVA = Math.round((payable - row.IMPONIBILE) * 100) / 100;
+    row.DAPAGARE = payable;
+    return row;
+  }
+
+  // --- NAVIGAZIONE E VISTE ---
+  function setView(viewName) {
+    state.currentView = viewName;
+    state.filters.search = "";
+    state.filters.year = "ALL";
+    state.filters.status = "ALL";
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+    document.getElementById("sidebar").classList.remove("open");
+
+    const titles = {
+      dashboard: ["Dashboard & Statistiche", "Quadro sintetico delle autorizzazioni, delle domande e degli incassi"],
+      calendario: ["Calendario Prenotazioni", "Vista mensile delle occupazioni e delle autorizzazioni distinte per struttura"],
+      forum: ["Forum San Martino", "Gestione domande, autorizzazioni annuali (/F) e tariffazioni"],
+      casa: ["Centro C.A.S.A. Beverare", "Gestione domande, autorizzazioni annuali (/C) e tariffazioni"],
+      sala: ["Sala Civica Capoluogo", "Gestione domande, autorizzazioni progressive (/S) e riscaldamento"],
+      pagamenti: ["Pagamenti & Solleciti", "Monitoraggio autorizzazioni, somme richieste, incassi registrati e solleciti"],
+      persone: ["Anagrafica Persone Fisiche", "Rubrica richiedenti privati e verifica residenza nel Comune"],
+      associazioni: ["Anagrafica Associazioni ed Enti", "Rubrica associazioni, comitati, scuole ed enti del terzo settore"],
+      tariffari: ["Tariffari Annuali (Delibere G.C.)", "Aggiornamento tariffe, decorrenze e criteri in base alle delibere di Giunta"],
+      impostazioni: ["Impostazioni Cartella & File Condiviso", "Configura la cartella predefinita e il file unico archivio-spazi.json per l'ufficio"]
+    };
+    const [t, sub] = titles[viewName] || ["Spazi Comune", ""];
+    document.getElementById("pageTitle").textContent = t;
+    document.getElementById("pageSubtitle").textContent = sub;
+
+    const topbar = document.querySelector(".main-area .topbar");
+    if (topbar) {
+      topbar.className = "topbar theme-" + viewName;
+    }
+
+    renderCurrentView();
+  }
+
+  function renderCurrentView() {
+    const v = state.currentView;
+    const container = document.getElementById("viewContainer");
+    if (v === "dashboard") return renderDashboard(container);
+    if (v === "calendario") return renderCalendarView(container);
+    if (v === "forum") return renderFacilityView(container, "Prenotazioni");
+    if (v === "casa") return renderFacilityView(container, "Prenotazioni_CASA");
+    if (v === "sala") return renderFacilityView(container, "Prenotazioni_SALA");
+    if (v === "pagamenti") return renderPaymentsView(container);
+    if (v === "persone") return renderRegistryView(container, "Anagrafica");
+    if (v === "associazioni") return renderRegistryView(container, "Associazioni");
+    if (v === "tariffari") return renderTariffsView(container);
+    if (v === "impostazioni" || v === "sync") return renderSettingsView(container);
+  }
+
+  function updateSidebarBadges() {
+    const countActive = tbl => (state.db[tbl] || []).filter(r => !r._deleted).length;
+    document.getElementById("nav-count-forum").textContent = countActive("Prenotazioni");
+    document.getElementById("nav-count-casa").textContent = countActive("Prenotazioni_CASA");
+    document.getElementById("nav-count-sala").textContent = countActive("Prenotazioni_SALA");
+  }
+
+  // --- VISTA 1: DASHBOARD & STATISTICHE ---
+  function renderDashboard(container) {
+    updateSidebarBadges();
+    const allTables = ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"];
+    const allRows = allTables.flatMap(t => (state.db[t] || []).filter(r => !r._deleted).map(r => ({ ...r, _table: t })));
+
+    const years = Array.from(new Set(allRows.map(r => String(r.ANNOAUTORIZZAZIONE || new Date().getFullYear())))).sort((a, b) => b - a);
+    const selYear = state.filters.year !== "ALL" ? state.filters.year : "ALL";
+    const rows = selYear === "ALL" ? allRows : allRows.filter(r => String(r.ANNOAUTORIZZAZIONE) === selYear);
+
+    const issued = rows.filter(r => Number(r.NUMAUTORIZZAZIONE) > 0 && !r.ANNULLATO);
+    const drafts = rows.filter(r => !(Number(r.NUMAUTORIZZAZIONE) > 0) && !r.ANNULLATO);
+    const cancelled = rows.filter(r => Boolean(r.ANNULLATO));
+    const totalDue = issued.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+    const totalPaid = issued.filter(r => r.PAGATO).reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+    const freeCount = issued.filter(r => r.GRATUITO).length;
+
+    const byFacility = allTables.map(t => {
+      const fIssued = issued.filter(r => r._table === t);
+      const fAmount = fIssued.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+      return {
+        label: FACILITIES[t].name,
+        count: fIssued.length,
+        amount: fAmount,
+        colorClass: t === "Prenotazioni" ? "fill-emerald" : t === "Prenotazioni_CASA" ? "fill-amber" : "fill-violet"
+      };
+    });
+    const maxCount = Math.max(1, ...byFacility.map(x => x.count));
+
+    const privCount = issued.filter(r => r.PRIVATO).length;
+    const assocCount = issued.filter(r => !r.PRIVATO).length;
+    const totalSubj = Math.max(1, privCount + assocCount);
+
+    container.innerHTML = `
+      <div class="filter-bar">
+        <select id="dashYearFilter">
+          <option value="ALL">Tutti gli anni in archivio</option>
+          ${years.map(y => `<option value="${y}" ${selYear === y ? "selected" : ""}>Anno ${y}</option>`).join("")}
+        </select>
+        <span class="text-sm text-muted">Sezione statistiche modulare · pronta per nuove metriche</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-emerald">
+          <div class="kpi-label">Autorizzazioni Rilasciate</div>
+          <div class="kpi-value">${issued.length}</div>
+          <div class="kpi-meta">${freeCount} con concessione gratuita · ${cancelled.length} annullate</div>
+        </div>
+        <div class="kpi-card kpi-amber">
+          <div class="kpi-label">Domande in Istruttoria</div>
+          <div class="kpi-value">${drafts.length}</div>
+          <div class="kpi-meta">In attesa di numerazione</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Importi Richiesti</div>
+          <div class="kpi-value">${fmtEur(totalDue)}</div>
+          <div class="kpi-meta">Incassato verificato: ${fmtEur(totalPaid)}</div>
+        </div>
+        <div class="kpi-card kpi-violet">
+          <div class="kpi-label">Anagrafiche Censite</div>
+          <div class="kpi-value">${state.db.Anagrafica.length + state.db.Associazioni.length}</div>
+          <div class="kpi-meta">${state.db.Anagrafica.length} privati · ${state.db.Associazioni.length} associazioni</div>
+        </div>
+      </div>
+
+      <div class="stats-split">
+        <div class="panel-card">
+          <div class="panel-header">
+            <h3 class="panel-title">Distribuzione Autorizzazioni per Struttura</h3>
+          </div>
+          ${byFacility.map(f => `
+            <div class="bar-row">
+              <div class="bar-meta">
+                <span>${f.label}</span>
+                <span>${f.count} atti · ${fmtEur(f.amount)}</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill ${f.colorClass}" style="width: ${Math.round((f.count / maxCount) * 100)}%"></div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <h3 class="panel-title">Tipologia Utilizzatori &amp; Ripartizione</h3>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>Associazioni, Enti e Scuole</span>
+              <span>${assocCount} (${Math.round((assocCount / totalSubj) * 100)}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width: ${Math.round((assocCount / totalSubj) * 100)}%"></div>
+            </div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>Cittadini Privati / Famiglie</span>
+              <span>${privCount} (${Math.round((privCount / totalSubj) * 100)}%)</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill fill-violet" style="width: ${Math.round((privCount / totalSubj) * 100)}%"></div>
+            </div>
+          </div>
+          <p class="text-xs text-muted mt-12">
+            Suggerimento: nei prossimi aggiornamenti potremo aggiungere qui i grafici mensili di occupazione sale, i giorni effettivi di utilizzo e l'esportazione Excel/CSV per il bilancio.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3 class="panel-title">Ultime Pratiche ed Autorizzazioni</h3>
+          <button class="btn btn-sm btn-secondary" id="dashNewPractice">+ Nuova Domanda</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Struttura</th>
+                <th>N. Atto</th>
+                <th>Richiedente / Associazione</th>
+                <th>Periodo</th>
+                <th>Da Pagare</th>
+                <th>Stato</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${allRows.slice().sort((a, b) => String(b.DATADOMANDA || "").localeCompare(String(a.DATADOMANDA || ""))).slice(0, 10).map(r => {
+                const fac = FACILITIES[r._table];
+                const who = r.ASSOCIAZIONE ? `${esc(r.ASSOCIAZIONE)} (${esc(r.RICHIEDENTE)})` : esc(r.RICHIEDENTE || "—");
+                const numLabel = Number(r.NUMAUTORIZZAZIONE) > 0 ? `${r.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${r.ANNOAUTORIZZAZIONE}` : "Bozza";
+                const statusBadge = r.ANNULLATO
+                  ? `<span class="badge badge-cancelled">Annullata</span>`
+                  : Number(r.NUMAUTORIZZAZIONE) > 0
+                    ? `<span class="badge badge-issued">Rilasciata</span>`
+                    : `<span class="badge badge-draft">In istruttoria</span>`;
+                return `
+                  <tr>
+                    <td><strong>${fac.shortName}</strong></td>
+                    <td class="mono">${numLabel}</td>
+                    <td>${who}</td>
+                    <td>${fmtDateIt(r.DAL)} ${r.AL && r.AL !== r.DAL ? "→ " + fmtDateIt(r.AL) : ""}</td>
+                    <td class="mono">${r.GRATUITO ? "Gratuito" : fmtEur(r.DAPAGARE)}</td>
+                    <td>${statusBadge}</td>
+                    <td>
+                      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-ghost" data-action="edit" data-table="${r._table}" data-id="${r.ID}" onclick="window.SpaziApp.editPractice(\'${r._table}\', ${r.ID})">Modifica</button>
+                        ${Number(r.NUMAUTORIZZAZIONE) > 0 ? `<button type="button" class="btn btn-sm btn-secondary" onclick="window.SpaziApp.printAuthorization('${r._table}', ${r.ID})">Stampa</button>` : ""}
+                        <button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.deletePractice('${r._table}', ${r.ID})">Elimina</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("") || `<tr><td colspan="7" class="text-muted">Nessuna pratica presente. Clicca su "Nuova Domanda / Autorizzazione" per iniziare.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("dashYearFilter").addEventListener("change", e => {
+      state.filters.year = e.target.value;
+      renderDashboard(container);
+    });
+    bindClick("dashNewPractice", () => openPracticeModal("Prenotazioni", null));
+  }
+
+
+  // --- VISTA CALENDARIO MENSILE PRENOTAZIONI ---
+  function renderCalendarView(container) {
+    updateSidebarBadges();
+    const year = Number(state.filters.calYear);
+    const month = Number(state.filters.calMonth); // 0..11
+    const facFilter = state.filters.calFacility || "ALL";
+
+    const monthDate = new Date(year, month, 1);
+    const monthLabel = monthDate.toLocaleDateString("it-IT", { month: "long", year: "numeric" });
+
+    // Monday-first grid (0 = Monday, 6 = Sunday)
+    const firstDow = (monthDate.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const prevMonthDays = new Date(year, month, 0).getDate();
+
+    const tables = facFilter === "ALL"
+      ? ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"]
+      : [facFilter];
+
+    const allEvents = tables.flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && !r.ANNULLATO && r.DAL)
+        .map(r => ({
+          ...r,
+          _table: tbl,
+          _startIso: toIsoDateInput(r.DAL),
+          _endIso: toIsoDateInput(r.AL || r.DAL)
+        }))
+    );
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const totalCells = Math.ceil((firstDow + daysInMonth) / 7) * 7;
+    const cells = [];
+
+    for (let i = 0; i < totalCells; i++) {
+      let cellYear = year;
+      let cellMonth = month;
+      let dayNum = i - firstDow + 1;
+      let outside = false;
+
+      if (dayNum < 1) {
+        outside = true;
+        dayNum = prevMonthDays + dayNum;
+        cellMonth = month - 1;
+        if (cellMonth < 0) { cellMonth = 11; cellYear--; }
+      } else if (dayNum > daysInMonth) {
+        outside = true;
+        dayNum = dayNum - daysInMonth;
+        cellMonth = month + 1;
+        if (cellMonth > 11) { cellMonth = 0; cellYear++; }
+      }
+
+      const iso = `${cellYear}-${String(cellMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+      const dayEvents = allEvents.filter(ev => ev._startIso && iso >= ev._startIso && iso <= (ev._endIso || ev._startIso));
+      cells.push({ iso, dayNum, outside, isToday: iso === todayIso, dayEvents });
+    }
+
+    const weekdays = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="cal-toolbar">
+          <div class="cal-nav-group">
+            <button type="button" class="btn btn-ghost" id="calPrevMonth">◀ Mese prec.</button>
+            <div class="cal-month-label">${esc(monthLabel)}</div>
+            <button type="button" class="btn btn-ghost" id="calNextMonth">Mese succ. ▶</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="calTodayBtn">Oggi</button>
+          </div>
+
+          <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+            <div class="cal-legend">
+              <span class="cal-legend-item"><span class="cal-swatch swatch-forum"></span> Forum</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-casa"></span> Centro C.A.S.A.</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-sala"></span> Sala Civica</span>
+            </div>
+            <select id="calFacilitySelect" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+              <option value="ALL" ${facFilter === "ALL" ? "selected" : ""}>Tutte le strutture</option>
+              <option value="Prenotazioni" ${facFilter === "Prenotazioni" ? "selected" : ""}>Solo Forum San Martino</option>
+              <option value="Prenotazioni_CASA" ${facFilter === "Prenotazioni_CASA" ? "selected" : ""}>Solo Centro C.A.S.A.</option>
+              <option value="Prenotazioni_SALA" ${facFilter === "Prenotazioni_SALA" ? "selected" : ""}>Solo Sala Civica</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="cal-grid">
+          ${weekdays.map(w => `<div class="cal-weekday">${w}</div>`).join("")}
+          ${cells.map(c => `
+            <div class="cal-day-cell ${c.outside ? "cal-outside" : ""} ${c.isToday ? "cal-today" : ""}">
+              <div class="cal-day-num">
+                <span>${c.dayNum}</span>
+                ${c.dayEvents.length > 0 ? `<span class="text-xs text-muted">${c.dayEvents.length}</span>` : ""}
+              </div>
+              <div class="cal-events-stack">
+                ${c.dayEvents.map(ev => {
+                  const pillCls = ev._table === "Prenotazioni"
+                    ? "cal-pill-forum"
+                    : ev._table === "Prenotazioni_CASA"
+                      ? "cal-pill-casa"
+                      : "cal-pill-sala";
+                  const isIssued = Number(ev.NUMAUTORIZZAZIONE) > 0;
+                  const who = ev.ASSOCIAZIONE || ev.RICHIEDENTE || "Prenotazione";
+                  const timeStr = ev.DAORA ? `${ev.DAORA} ` : "";
+                  return `
+                    <button type="button"
+                      class="cal-event-pill ${pillCls} ${isIssued ? "" : "cal-pill-draft"}"
+                      data-cal-table="${ev._table}"
+                      data-cal-id="${ev.ID}"
+                      title="${esc(FACILITIES[ev._table].shortName)} · ${esc(who)}${ev.RICHIESTA ? " — " + esc(ev.RICHIESTA) : ""}">
+                      ${esc(timeStr + who)}
+                    </button>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    bindClick("calPrevMonth", () => {
+      let m = state.filters.calMonth - 1;
+      let y = state.filters.calYear;
+      if (m < 0) { m = 11; y--; }
+      state.filters.calMonth = m;
+      state.filters.calYear = y;
+      renderCalendarView(container);
+    });
+    bindClick("calNextMonth", () => {
+      let m = state.filters.calMonth + 1;
+      let y = state.filters.calYear;
+      if (m > 11) { m = 0; y++; }
+      state.filters.calMonth = m;
+      state.filters.calYear = y;
+      renderCalendarView(container);
+    });
+    bindClick("calTodayBtn", () => {
+      const now = new Date();
+      state.filters.calYear = now.getFullYear();
+      state.filters.calMonth = now.getMonth();
+      renderCalendarView(container);
+    });
+    document.getElementById("calFacilitySelect").addEventListener("change", e => {
+      state.filters.calFacility = e.target.value;
+      renderCalendarView(container);
+    });
+  }
+
+  let activeCalendarPractice = null;
+
+  function openCalendarBookingDetail(tableName, rowId) {
+    const fac = FACILITIES[tableName];
+    const list = state.db[tableName] || [];
+    const r = list.find(x => Number(x.ID) === Number(rowId));
+    if (!r || !fac) return toast("Prenotazione non trovata.");
+
+    activeCalendarPractice = { table: tableName, id: Number(r.ID) };
+    const isIssued = Number(r.NUMAUTORIZZAZIONE) > 0;
+    const who = r.ASSOCIAZIONE ? `${r.ASSOCIAZIONE} (Ref. ${r.RICHIEDENTE || "—"})` : (r.RICHIEDENTE || "—");
+
+    document.getElementById("calModalBadge").textContent = fac.name.toUpperCase();
+    document.getElementById("calModalTitle").textContent = isIssued
+      ? `Autorizzazione n. ${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${r.ANNOAUTORIZZAZIONE}`
+      : `Domanda in Istruttoria #${r.ID}`;
+
+    const services = [
+      r.SALA ? "Sala" : null,
+      r.CUCINA ? "Cucina" : null,
+      r.PULIZIASALA ? "Pulizia sala" : null,
+      r.PULIZIACUCINA ? "Pulizia cucina" : null,
+      r.AUDIO ? "Audio/Video" : null,
+      r.CAUZIONE ? "Cauzione" : null,
+      r.RISCALDAMENTO ? "Riscaldamento" : null
+    ].filter(Boolean).join(", ") || "Utilizzo sala";
+
+    document.getElementById("calModalBody").innerHTML = `
+      <div class="detail-kv-grid">
+        <div class="kv-item span-2"><span>Richiedente / Associazione</span><strong>${esc(who)}</strong></div>
+        <div class="kv-item"><span>Stato Pratica</span><strong>${isIssued ? "Autorizzazione Rilasciata" : "In Istruttoria (Bozza)"}</strong></div>
+        <div class="kv-item span-2"><span>Evento / Attività</span><strong>${esc(r.RICHIESTA || "—")}</strong></div>
+        <div class="kv-item"><span>Protocollo / Data Dom.</span><strong>${esc(r.PROTDOMANDA || "—")} · ${fmtDateIt(r.DATADOMANDA)}</strong></div>
+        <div class="kv-item"><span>Periodo</span><strong>${fmtDateIt(r.DAL)} ${r.AL && r.AL !== r.DAL ? "→ " + fmtDateIt(r.AL) : ""} (${r.GIORNI || 1} gg)</strong></div>
+        <div class="kv-item"><span>Orario</span><strong>${esc(r.DAORA || "—")} - ${esc(r.AORA || "—")}</strong></div>
+        <div class="kv-item"><span>Importo da Pagare</span><strong class="mono">${r.GRATUITO ? "Gratuito" : fmtEur(r.DAPAGARE)} (${r.PAGATO ? "Pagato" : "Da pagare"})</strong></div>
+        <div class="kv-item span-3"><span>Servizi e Dotazioni</span><strong>${esc(services)}</strong></div>
+        ${r.NOTE ? `<div class="kv-item span-3"><span>Note Particolari</span><strong>${esc(r.NOTE)}</strong></div>` : ""}
+      </div>
+    `;
+
+    const btnPrint = document.getElementById("btnCalPrintAuth");
+    if (btnPrint) btnPrint.classList.toggle("hidden", !isIssued);
+
+    document.getElementById("calendarBookingModal").classList.remove("hidden");
+  }
+
+
+  // --- VISTA GESTIONE PAGAMENTI & SOLLECITI ---
+  let activePaymentContext = { tableName: null, id: null, reminders: [] };
+
+  function renderPaymentsView(container) {
+    updateSidebarBadges();
+    const tables = ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"];
+    const allAuths = tables.flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && Number(r.NUMAUTORIZZAZIONE) > 0 && !r.ANNULLATO)
+        .map(r => ({ ...r, _table: tbl }))
+    );
+
+    const years = Array.from(new Set(allAuths.map(r => String(r.ANNOAUTORIZZAZIONE || "")).filter(Boolean))).sort((a, b) => Number(b) - Number(a));
+    const qSubj = String(state.filters.paySubject || "").trim().toLowerCase();
+    const selYear = state.filters.payYear || "ALL";
+    const selFac = state.filters.payFacility || "ALL";
+    const selState = state.filters.payState || "ALL";
+
+    const filtered = allAuths.filter(r => {
+      if (selFac !== "ALL" && r._table !== selFac) return false;
+      if (selYear !== "ALL" && String(r.ANNOAUTORIZZAZIONE) !== selYear) return false;
+      if (selState === "UNPAID" && (r.PAGATO || r.GRATUITO)) return false;
+      if (selState === "PAID" && !r.PAGATO) return false;
+      if (selState === "FREE" && !r.GRATUITO) return false;
+      if (!qSubj) return true;
+      return [r.ASSOCIAZIONE, r.RICHIEDENTE, r.CFRICHIEDENTE, r.CF, r.PIVA, r.RICHIESTA]
+        .some(v => String(v || "").toLowerCase().includes(qSubj));
+    }).sort((a, b) => (Number(b.ANNOAUTORIZZAZIONE) - Number(a.ANNOAUTORIZZAZIONE)) || (Number(b.NUMAUTORIZZAZIONE) - Number(a.NUMAUTORIZZAZIONE)));
+
+    const totRichiesto = filtered.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+    const totPagato = filtered.filter(r => r.PAGATO).reduce((s, r) => s + (Number(r.IMPORTOPAGATO) || Number(r.DAPAGARE) || 0), 0);
+
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="filter-bar">
+          <input type="text" id="payFilterSubject" placeholder="Filtra per soggetto (associazione, cognome/nome, C.F., P.IVA)..." value="${esc(state.filters.paySubject)}" />
+          <select id="payFilterYear">
+            <option value="ALL">Tutti gli anni</option>
+            ${years.map(y => `<option value="${y}" ${selYear === y ? "selected" : ""}>Anno ${y}</option>`).join("")}
+          </select>
+          <select id="payFilterFacility">
+            <option value="ALL" ${selFac === "ALL" ? "selected" : ""}>Tutte le strutture</option>
+            <option value="Prenotazioni" ${selFac === "Prenotazioni" ? "selected" : ""}>Forum San Martino</option>
+            <option value="Prenotazioni_CASA" ${selFac === "Prenotazioni_CASA" ? "selected" : ""}>Centro C.A.S.A. Beverare</option>
+            <option value="Prenotazioni_SALA" ${selFac === "Prenotazioni_SALA" ? "selected" : ""}>Sala Civica Capoluogo</option>
+          </select>
+          <select id="payFilterState">
+            <option value="ALL" ${selState === "ALL" ? "selected" : ""}>Tutti i pagamenti</option>
+            <option value="UNPAID" ${selState === "UNPAID" ? "selected" : ""}>Da pagare</option>
+            <option value="PAID" ${selState === "PAID" ? "selected" : ""}>Pagati</option>
+            <option value="FREE" ${selState === "FREE" ? "selected" : ""}>Gratuiti</option>
+          </select>
+        </div>
+
+        <div class="text-sm text-muted" style="margin-bottom: 12px;">
+          <strong>${filtered.length}</strong> autorizzazioni · Somma richiesta: <strong>${fmtEur(totRichiesto)}</strong> · Somma incassata: <strong>${fmtEur(totPagato)}</strong>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Autorizzazione</th>
+                <th>Struttura</th>
+                <th>Soggetto</th>
+                <th>Somma Richiesta</th>
+                <th>Stato &amp; Pagamento</th>
+                <th>Solleciti</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map(r => {
+                const fac = FACILITIES[r._table];
+                const subj = r.ASSOCIAZIONE
+                  ? `<strong>${esc(r.ASSOCIAZIONE)}</strong><br><span class="text-xs text-muted">${esc(r.RICHIEDENTE || "")}</span>`
+                  : `<strong>${esc(r.RICHIEDENTE || "—")}</strong>`;
+                const sols = Array.isArray(r._solleciti) ? r._solleciti : [];
+                const solHtml = sols.length > 0
+                  ? sols.map(s => `<div class="text-xs"><strong>${esc(s.modalita)}</strong> · ${fmtDateIt(s.data)} ${s.prot ? "(Prot. " + esc(s.prot) + ")" : ""}</div>`).join("")
+                  : `<span class="text-xs text-muted">Nessun sollecito</span>`;
+                const paidInfo = r.GRATUITO
+                  ? `<span class="badge badge-lilac">Gratuito</span>`
+                  : r.PAGATO
+                    ? `<span class="badge badge-paid">Pagato ${fmtEur(r.IMPORTOPAGATO || r.DAPAGARE)}</span><br><span class="text-xs text-muted">il ${fmtDateIt(r.DATAPAGATO)}</span>`
+                    : `<span class="badge badge-unpaid">Da pagare</span>`;
+
+                return `
+                  <tr>
+                    <td class="mono"><strong>${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${r.ANNOAUTORIZZAZIONE}</strong><br><span class="text-xs text-muted">del ${fmtDateIt(r.DATAAUTORIZZAZIONE)}</span></td>
+                    <td><strong>${esc(fac.shortName)}</strong></td>
+                    <td>${subj}</td>
+                    <td class="mono"><strong>${r.GRATUITO ? "€ 0,00" : fmtEur(r.DAPAGARE)}</strong></td>
+                    <td>${paidInfo}</td>
+                    <td>${solHtml}</td>
+                    <td>
+                      <button type="button" class="btn btn-sm btn-primary" onclick="window.SpaziApp.openPaymentModal('${r._table}', ${r.ID})">€ Pagamento / Solleciti</button>
+                    </td>
+                  </tr>
+                `;
+              }).join("") || `<tr><td colspan="7" class="text-muted">Nessuna autorizzazione trovata con i filtri selezionati.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("payFilterSubject").addEventListener("input", e => {
+      state.filters.paySubject = e.target.value;
+      renderPaymentsView(container);
+    });
+    document.getElementById("payFilterYear").addEventListener("change", e => {
+      state.filters.payYear = e.target.value;
+      renderPaymentsView(container);
+    });
+    document.getElementById("payFilterFacility").addEventListener("change", e => {
+      state.filters.payFacility = e.target.value;
+      renderPaymentsView(container);
+    });
+    document.getElementById("payFilterState").addEventListener("change", e => {
+      state.filters.payState = e.target.value;
+      renderPaymentsView(container);
+    });
+  }
+
+  function renderPaymentRemindersTable() {
+    const body = document.getElementById("payRemindersTableBody");
+    if (!body) return;
+    const list = activePaymentContext.reminders || [];
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="4" class="text-xs text-muted">Nessun sollecito registrato per questa autorizzazione.</td></tr>`;
+      return;
+    }
+    body.innerHTML = list.map((s, i) => `
+      <tr>
+        <td>${fmtDateIt(s.data)}</td>
+        <td class="mono">${esc(s.prot || "—")}</td>
+        <td><strong>${esc(s.modalita || "PEC")}</strong></td>
+        <td><button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.removePaymentReminder(${i})">✕</button></td>
+      </tr>
+    `).join("");
+  }
+
+  function openPaymentModal(tableName, rowId) {
+    const fac = FACILITIES[tableName];
+    const r = (state.db[tableName] || []).find(x => Number(x.ID) === Number(rowId));
+    if (!r || !fac) return;
+
+    activePaymentContext = {
+      tableName,
+      id: Number(r.ID),
+      reminders: Array.isArray(r._solleciti) ? JSON.parse(JSON.stringify(r._solleciti)) : []
+    };
+
+    document.getElementById("pm_table").value = tableName;
+    document.getElementById("pm_id").value = r.ID;
+    document.getElementById("payModalBadge").textContent = fac.name.toUpperCase();
+    document.getElementById("payModalTitle").textContent = `Autorizzazione n. ${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${r.ANNOAUTORIZZAZIONE}`;
+
+    const who = r.ASSOCIAZIONE ? `${r.ASSOCIAZIONE} (${r.RICHIEDENTE || "—"})` : (r.RICHIEDENTE || "—");
+    document.getElementById("payPracticeSummary").innerHTML = `
+      <div class="kv-item span-2"><span>Soggetto</span><strong>${esc(who)}</strong></div>
+      <div class="kv-item"><span>Somma Richiesta</span><strong class="mono">${r.GRATUITO ? "€ 0,00 (Gratuito)" : fmtEur(r.DAPAGARE)}</strong></div>
+    `;
+
+    document.getElementById("pm_PAGATO").checked = Boolean(r.PAGATO);
+    document.getElementById("pm_DATAPAGATO").value = toIsoDateInput(r.DATAPAGATO) || new Date().toISOString().slice(0, 10);
+    document.getElementById("pm_IMPORTOPAGATO").value = Number(r.IMPORTOPAGATO || (r.PAGATO ? r.DAPAGARE : 0)).toFixed(2);
+
+    document.getElementById("sol_DATA").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("sol_PROT").value = "";
+    document.getElementById("sol_MODALITA").value = "PEC";
+
+    renderPaymentRemindersTable();
+    document.getElementById("paymentReminderModal").classList.remove("hidden");
+  }
+
+  function savePaymentAndRemindersModal() {
+    const tableName = document.getElementById("pm_table").value;
+    const rowId = Number(document.getElementById("pm_id").value);
+    const list = state.db[tableName] || [];
+    const idx = list.findIndex(x => Number(x.ID) === rowId);
+    if (idx < 0) return;
+
+    const r = list[idx];
+    r.PAGATO = document.getElementById("pm_PAGATO").checked;
+    r.DATAPAGATO = document.getElementById("pm_DATAPAGATO").value;
+    r.IMPORTOPAGATO = Number(document.getElementById("pm_IMPORTOPAGATO").value) || 0;
+    r._solleciti = activePaymentContext.reminders.slice();
+    r._version = (Number(r._version) || 1) + 1;
+    r._updatedAt = new Date().toISOString();
+
+    saveDatabase("Pagamento aggiornato");
+    document.getElementById("paymentReminderModal").classList.add("hidden");
+    renderCurrentView();
+    toast("Pagamento e solleciti salvati.");
+  }
+
+  // --- VISTA 2: ELENCO PRATICHE PER STRUTTURA ---
+  function renderFacilityView(container, tableName) {
+    updateSidebarBadges();
+    const fac = FACILITIES[tableName];
+    const all = (state.db[tableName] || []).filter(r => !r._deleted);
+    const years = Array.from(new Set(all.map(r => String(r.ANNOAUTORIZZAZIONE || "")).filter(Boolean))).sort((a, b) => b - a);
+
+    const term = state.filters.search.toLowerCase();
+    const filtered = all.filter(r => {
+      if (state.filters.year !== "ALL" && String(r.ANNOAUTORIZZAZIONE) !== state.filters.year) return false;
+      if (state.filters.status === "ISSUED" && !(Number(r.NUMAUTORIZZAZIONE) > 0 && !r.ANNULLATO)) return false;
+      if (state.filters.status === "DRAFT" && (Number(r.NUMAUTORIZZAZIONE) > 0 || r.ANNULLATO)) return false;
+      if (state.filters.status === "CANCELLED" && !r.ANNULLATO) return false;
+      if (state.filters.status === "UNPAID" && (r.PAGATO || r.GRATUITO || r.ANNULLATO)) return false;
+      if (!term) return true;
+      return [r.NUMAUTORIZZAZIONE, r.RICHIEDENTE, r.ASSOCIAZIONE, r.RICHIESTA, r.PROTDOMANDA, r.CFRICHIEDENTE]
+        .some(v => String(v || "").toLowerCase().includes(term));
+    }).sort((a, b) => (Number(b.ANNOAUTORIZZAZIONE) - Number(a.ANNOAUTORIZZAZIONE)) || (Number(b.NUMAUTORIZZAZIONE) - Number(a.NUMAUTORIZZAZIONE)) || (Number(b.ID) - Number(a.ID)));
+
+    const totalSum = filtered.filter(r => !r.ANNULLATO).reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="filter-bar">
+          <input type="text" id="facSearch" placeholder="Cerca per numero, richiedente, associazione, evento o protocollo..." value="${esc(state.filters.search)}" />
+          <select id="facYear">
+            <option value="ALL">Tutti gli anni</option>
+            ${years.map(y => `<option value="${y}" ${state.filters.year === y ? "selected" : ""}>Anno ${y}</option>`).join("")}
+          </select>
+          <select id="facStatus">
+            <option value="ALL" ${state.filters.status === "ALL" ? "selected" : ""}>Tutti gli stati</option>
+            <option value="ISSUED" ${state.filters.status === "ISSUED" ? "selected" : ""}>Autorizzazioni rilasciate</option>
+            <option value="DRAFT" ${state.filters.status === "DRAFT" ? "selected" : ""}>Domande in istruttoria</option>
+            <option value="UNPAID" ${state.filters.status === "UNPAID" ? "selected" : ""}>Da incassare</option>
+            <option value="CANCELLED" ${state.filters.status === "CANCELLED" ? "selected" : ""}>Annullate</option>
+          </select>
+          <button class="btn btn-primary" id="btnNewInFacility">+ Nuova Domanda (${fac.shortName})</button>
+        </div>
+
+        <div class="text-sm text-muted" style="margin-bottom: 12px;">
+          <strong>${filtered.length}</strong> pratiche visualizzate · Totale importi richiesti (attive): <strong>${fmtEur(totalSum)}</strong>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Atto N.</th>
+                <th>Data Dom. / Prot.</th>
+                <th>Richiedente / Associazione</th>
+                <th>Evento e Periodo</th>
+                <th>Calcolato</th>
+                <th>Da Pagare</th>
+                <th>Pagamento</th>
+                <th>Stato</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map(r => {
+                const numAct = Number(r.NUMAUTORIZZAZIONE) > 0
+                  ? `<strong>${r.NUMAUTORIZZAZIONE}${fac.codeSuffix}</strong> / ${r.ANNOAUTORIZZAZIONE}`
+                  : `<span class="text-muted">Non num.</span>`;
+                const subj = r.ASSOCIAZIONE
+                  ? `<strong>${esc(r.ASSOCIAZIONE)}</strong><br><span class="text-xs text-muted">Ref: ${esc(r.RICHIEDENTE || "—")}</span>`
+                  : `<strong>${esc(r.RICHIEDENTE || "—")}</strong><br><span class="text-xs text-muted">Privato · ${esc(r.RESIDENZA || "")}</span>`;
+                const payBadge = r.GRATUITO
+                  ? `<span class="badge badge-lilac">Gratuito</span>`
+                  : r.PAGATO
+                    ? `<span class="badge badge-paid">Pagato</span>`
+                    : `<span class="badge badge-unpaid">Da pagare</span>`;
+                const stBadge = r.ANNULLATO
+                  ? `<span class="badge badge-cancelled">Annullata</span>`
+                  : Number(r.NUMAUTORIZZAZIONE) > 0
+                    ? `<span class="badge badge-issued">Autorizzata</span>`
+                    : `<span class="badge badge-draft">Bozza</span>`;
+                return `
+                  <tr class="${r.ANNULLATO ? "row-cancelled" : ""}">
+                    <td class="mono">${numAct}</td>
+                    <td>${fmtDateIt(r.DATADOMANDA)}<br><span class="text-xs text-muted">Prot. ${esc(r.PROTDOMANDA || "—")}</span></td>
+                    <td>${subj}</td>
+                    <td>${esc(r.RICHIESTA || "—")}<br><span class="text-xs text-muted">${fmtDateIt(r.DAL)} (${r.GIORNI || 1} gg)</span></td>
+                    <td class="mono">${fmtEur(r.COSTOCALCOLATO)}</td>
+                    <td class="mono"><strong>${fmtEur(r.DAPAGARE)}</strong></td>
+                    <td>${payBadge}</td>
+                    <td>${stBadge}</td>
+                    <td>
+                      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-sm btn-ghost" data-action="edit" data-table="${tableName}" data-id="${r.ID}" onclick="window.SpaziApp.editPractice(\'${tableName}\', ${r.ID})">Modifica</button>
+                        ${Number(r.NUMAUTORIZZAZIONE) > 0 ? `<button type="button" class="btn btn-sm btn-secondary" onclick="window.SpaziApp.printAuthorization('${tableName}', ${r.ID})">Autorizz.</button>` : ""}
+                        
+                        <button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.deletePractice('${tableName}', ${r.ID})">Elimina</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("") || `<tr><td colspan="9" class="text-muted">Nessuna pratica trovata per ${fac.name}.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("facSearch").addEventListener("input", e => {
+      state.filters.search = e.target.value;
+      renderFacilityView(container, tableName);
+    });
+    document.getElementById("facYear").addEventListener("change", e => {
+      state.filters.year = e.target.value;
+      renderFacilityView(container, tableName);
+    });
+    document.getElementById("facStatus").addEventListener("change", e => {
+      state.filters.status = e.target.value;
+      renderFacilityView(container, tableName);
+    });
+    bindClick("btnNewInFacility", () => openPracticeModal(tableName, null));
+  }
+
+  // --- VISTA 3: ANAGRAFICHE (RICERCA PER NOME + POPUP DETTAGLIO + FORM DEDICATO) ---
+  let activeDetailContext = { tableName: null, id: null, yearFilter: "ALL", searchFilter: "" };
+
+  function renderRegistryView(container, tableName) {
+    const isAssoc = tableName === "Associazioni";
+    const list = (state.db[tableName] || []).slice().sort((a, b) =>
+      String(isAssoc ? a.DENOMINAZIONE : a.COGNOME).localeCompare(String(isAssoc ? b.DENOMINAZIONE : b.COGNOME), "it")
+    );
+    const term = state.filters.search.trim().toLowerCase();
+    const filtered = list.filter(item => {
+      if (!term) return true;
+      const nameVal = String(isAssoc ? (item.DENOMINAZIONE || "") : (item.COGNOME || "")).toLowerCase();
+      return nameVal.includes(term);
+    });
+
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="filter-bar">
+          <input type="text" id="regSearch" placeholder="Cerca per nome${isAssoc ? " dell'associazione" : " e cognome"}..." value="${esc(state.filters.search)}" />
+          <button type="button" class="btn btn-primary" id="btnAddReg" data-reg-table="${tableName}">+ ${isAssoc ? "Nuova Associazione" : "Nuova Persona Fisica"}</button>
+        </div>
+        <div class="text-sm text-muted" style="margin-bottom: 12px;">
+          <strong>${filtered.length}</strong> ${isAssoc ? "associazioni/enti" : "persone fisiche"} · Clicca su un nominativo per aprire la scheda, l'associazione collegata, l'elenco autorizzazioni per anno o avviare una nuova autorizzazione.
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                ${isAssoc
+                  ? "<th>Nome Associazione / Ente</th><th>Partita IVA</th><th>Comune Sede</th><th>Referente</th><th>Contatti</th><th>Azioni</th>"
+                  : "<th>Nome e Cognome</th><th>Codice Fiscale</th><th>Comune Residenza</th><th>Contatti</th><th>Azioni</th>"}
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map(r => {
+                const recId = isAssoc ? r.ID : r.IDANAG;
+                if (isAssoc) {
+                  return `
+                    <tr class="clickable-row" onclick="window.SpaziApp.openRegistryDetail('Associazioni', ${recId})">
+                      <td><strong>${esc(r.DENOMINAZIONE)}</strong><br><span class="text-xs text-muted">${esc(r.INDIRIZZOASSOCIAZIONE || "")}</span></td>
+                      <td class="mono"><strong>${esc(r.PIVA || "—")}</strong>${r.CF ? `<br><span class="text-xs text-muted">C.F. ${esc(r.CF)}</span>` : ""}</td>
+                      <td>${esc(r.CITTAASSOCIAZIONE || "—")}</td>
+                      <td>${esc(r.COGNOME || "—")} ${r.QUALITA ? `<span class="text-xs text-muted">(${esc(r.QUALITA)})</span>` : ""}</td>
+                      <td>${esc(r.MAIL || "")}<br><span class="text-xs text-muted">${esc(r.TELEFONO || "")}</span></td>
+                      <td onclick="event.stopPropagation();">
+                        <div style="display:flex; gap:5px;">
+                          <button class="btn btn-sm btn-secondary" onclick="window.SpaziApp.openRegistryDetail('Associazioni', ${recId})">Apri scheda</button>
+                          <button class="btn btn-sm btn-danger" onclick="window.SpaziApp.deleteRegistry('Associazioni', ${recId})">Elimina</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }
+                return `
+                  <tr class="clickable-row" onclick="window.SpaziApp.openRegistryDetail('Anagrafica', ${recId})">
+                    <td><strong>${esc(r.COGNOME)}</strong><br><span class="text-xs text-muted">${esc(r.INDIRIZZOPERSONA || "")}</span></td>
+                    <td class="mono"><strong>${esc(r.CFPERSONA || "—")}</strong></td>
+                    <td>${esc(r.CITTAPERSONA || "—")}</td>
+                    <td>${esc(r.MAILPRIVATO || "")}<br><span class="text-xs text-muted">${esc(r.CELLULARE || "")}</span></td>
+                    <td onclick="event.stopPropagation();">
+                      <div style="display:flex; gap:5px;">
+                        <button class="btn btn-sm btn-secondary" onclick="window.SpaziApp.openRegistryDetail('Anagrafica', ${recId})">Apri scheda</button>
+                        <button class="btn btn-sm btn-danger" onclick="window.SpaziApp.deleteRegistry('Anagrafica', ${recId})">Elimina</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("") || `<tr><td colspan="6" class="text-muted">Nessuna scheda trovata. Clicca sul pulsante in alto per inserirne una nuova.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("regSearch").addEventListener("input", e => {
+      state.filters.search = e.target.value;
+      renderRegistryView(container, tableName);
+    });
+    const addRegBtn = document.getElementById("btnAddReg");
+    if (addRegBtn) addRegBtn.onclick = () => openRegistryFormModal(tableName, null);
+  }
+
+  function openRegistryFormModal(tableName, existingId) {
+    const isAssoc = tableName === "Associazioni";
+    document.getElementById("r_table").value = tableName;
+    document.getElementById("r_id").value = existingId || "";
+    document.getElementById("regFormBadge").textContent = isAssoc ? "ASSOCIAZIONI ED ENTI" : "PERSONE FISICHE";
+    document.getElementById("regFormTitle").textContent = existingId
+      ? (isAssoc ? "Modifica Associazione / Ente" : "Modifica Persona Fisica")
+      : (isAssoc ? "Nuova Associazione / Ente" : "Nuova Persona Fisica");
+
+    document.getElementById("regPersonFields").classList.toggle("hidden", isAssoc);
+    document.getElementById("regAssocFields").classList.toggle("hidden", !isAssoc);
+
+    const key = isAssoc ? "ID" : "IDANAG";
+    const row = existingId != null
+      ? ((state.db[tableName] || []).find(x => Number(x[key]) === Number(existingId)) || {})
+      : {};
+
+    if (!isAssoc) {
+      document.getElementById("r_COGNOME").value = row.COGNOME || "";
+      document.getElementById("r_CFPERSONA").value = row.CFPERSONA || "";
+      document.getElementById("r_NATO").value = row.NATO || "";
+      document.getElementById("r_DATANASCITA").value = row.DATANASCITA || "";
+      document.getElementById("r_INDIRIZZOPERSONA").value = row.INDIRIZZOPERSONA || "";
+      document.getElementById("r_CITTAPERSONA").value = row.CITTAPERSONA || "San Martino di Venezze";
+      document.getElementById("r_PERSONALMENTE").checked = Boolean(row.PERSONALMENTE);
+      document.getElementById("r_MAILPRIVATO").value = row.MAILPRIVATO || "";
+      document.getElementById("r_CELLULARE").value = row.CELLULARE || "";
+    } else {
+      document.getElementById("r_DENOMINAZIONE").value = row.DENOMINAZIONE || "";
+      document.getElementById("r_PIVA").value = row.PIVA || "";
+      document.getElementById("r_CF").value = row.CF || "";
+      document.getElementById("r_INDIRIZZOASSOCIAZIONE").value = row.INDIRIZZOASSOCIAZIONE || "";
+      document.getElementById("r_CITTAASSOCIAZIONE").value = row.CITTAASSOCIAZIONE || "San Martino di Venezze";
+      document.getElementById("r_TELEFONO").value = row.TELEFONO || "";
+      document.getElementById("r_MAIL").value = row.MAIL || "";
+      document.getElementById("r_QUALITA").value = row.QUALITA || "Presidente";
+      document.getElementById("r_ASSOC_COGNOME").value = row.COGNOME || "";
+      document.getElementById("r_ASSOC_CFPERSONA").value = row.CFPERSONA || "";
+      document.getElementById("r_ASSOC_NATO").value = row.NATO || "";
+      document.getElementById("r_ASSOC_DATANASCITA").value = row.DATANASCITA || "";
+      document.getElementById("r_ASSOC_INDIRIZZOPERSONA").value = row.INDIRIZZOPERSONA || "";
+      document.getElementById("r_ASSOC_CITTAPERSONA").value = row.CITTAPERSONA || "";
+    }
+
+    document.getElementById("registryFormModal").classList.remove("hidden");
+  }
+
+  function saveRegistryFormModal() {
+    const tableName = document.getElementById("r_table").value;
+    const isAssoc = tableName === "Associazioni";
+    const existingIdRaw = document.getElementById("r_id").value;
+    const existingId = existingIdRaw ? Number(existingIdRaw) : null;
+    const key = isAssoc ? "ID" : "IDANAG";
+
+    if (!isAssoc) {
+      const cognome = document.getElementById("r_COGNOME").value.trim();
+      const cf = document.getElementById("r_CFPERSONA").value.trim().toUpperCase();
+      if (!cognome) return alert("Il campo 'Nome e Cognome' è obbligatorio per le persone fisiche.");
+      if (!cf) return alert("Il campo 'Codice Fiscale' è obbligatorio per le persone fisiche.");
+
+      const record = {
+        IDANAG: existingId || nextId(state.db.Anagrafica, "IDANAG"),
+        COGNOME: cognome,
+        CFPERSONA: cf,
+        NATO: document.getElementById("r_NATO").value.trim(),
+        DATANASCITA: document.getElementById("r_DATANASCITA").value,
+        INDIRIZZOPERSONA: document.getElementById("r_INDIRIZZOPERSONA").value.trim(),
+        CITTAPERSONA: document.getElementById("r_CITTAPERSONA").value.trim(),
+        PERSONALMENTE: document.getElementById("r_PERSONALMENTE").checked,
+        MAILPRIVATO: document.getElementById("r_MAILPRIVATO").value.trim(),
+        CELLULARE: document.getElementById("r_CELLULARE").value.trim()
+      };
+
+      const idx = state.db.Anagrafica.findIndex(x => Number(x.IDANAG) === record.IDANAG);
+      if (idx >= 0) state.db.Anagrafica[idx] = record;
+      else state.db.Anagrafica.push(record);
+    } else {
+      const denom = document.getElementById("r_DENOMINAZIONE").value.trim();
+      const piva = document.getElementById("r_PIVA").value.trim();
+      if (!denom) return alert("Il campo 'Nome dell'Associazione' è obbligatorio per le associazioni.");
+      if (!piva) return alert("Il campo 'Partita IVA' è obbligatorio per le associazioni.");
+
+      const record = {
+        ID: existingId || nextId(state.db.Associazioni, "ID"),
+        DENOMINAZIONE: denom,
+        PIVA: piva,
+        CF: document.getElementById("r_CF").value.trim().toUpperCase(),
+        INDIRIZZOASSOCIAZIONE: document.getElementById("r_INDIRIZZOASSOCIAZIONE").value.trim(),
+        CITTAASSOCIAZIONE: document.getElementById("r_CITTAASSOCIAZIONE").value.trim(),
+        TELEFONO: document.getElementById("r_TELEFONO").value.trim(),
+        MAIL: document.getElementById("r_MAIL").value.trim(),
+        QUALITA: document.getElementById("r_QUALITA").value.trim(),
+        COGNOME: document.getElementById("r_ASSOC_COGNOME").value.trim(),
+        CFPERSONA: document.getElementById("r_ASSOC_CFPERSONA").value.trim().toUpperCase(),
+        NATO: document.getElementById("r_ASSOC_NATO").value.trim(),
+        DATANASCITA: document.getElementById("r_ASSOC_DATANASCITA").value,
+        INDIRIZZOPERSONA: document.getElementById("r_ASSOC_INDIRIZZOPERSONA").value.trim(),
+        CITTAPERSONA: document.getElementById("r_ASSOC_CITTAPERSONA").value.trim()
+      };
+
+      const idx = state.db.Associazioni.findIndex(x => Number(x.ID) === record.ID);
+      if (idx >= 0) state.db.Associazioni[idx] = record;
+      else state.db.Associazioni.push(record);
+    }
+
+    saveDatabase("Anagrafica salvata");
+    document.getElementById("registryFormModal").classList.add("hidden");
+    renderCurrentView();
+    toast("Scheda anagrafica salvata.");
+  }
+
+  function findRelatedAssociations(personRow) {
+    const assocs = state.db.Associazioni || [];
+    const cf = String(personRow.CFPERSONA || "").trim().toUpperCase();
+    const cognome = String(personRow.COGNOME || "").trim().toLowerCase();
+    return assocs.filter(a => {
+      const aCf = String(a.CFPERSONA || "").trim().toUpperCase();
+      const aRef = String(a.COGNOME || "").trim().toLowerCase();
+      return (cf && aCf && cf === aCf) || (cognome && aRef && cognome === aRef);
+    });
+  }
+
+  function findSubjectAuthorizations(tableName, subjectRow) {
+    const isAssoc = tableName === "Associazioni";
+    const denom = String(subjectRow.DENOMINAZIONE || "").trim().toLowerCase();
+    const cognome = String(subjectRow.COGNOME || "").trim().toLowerCase();
+    const cf = String(subjectRow.CFPERSONA || "").trim().toUpperCase();
+
+    return ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && Number(r.NUMAUTORIZZAZIONE) > 0)
+        .map(r => ({ ...r, _table: tbl }))
+        .filter(r => {
+          if (isAssoc) {
+            return denom && String(r.ASSOCIAZIONE || "").trim().toLowerCase() === denom;
+          }
+          const rCf = String(r.CFRICHIEDENTE || "").trim().toUpperCase();
+          const rReq = String(r.RICHIEDENTE || "").trim().toLowerCase();
+          return (cf && rCf && cf === rCf) || (cognome && rReq && cognome === rReq);
+        })
+    ).sort((a, b) => (Number(b.ANNOAUTORIZZAZIONE) - Number(a.ANNOAUTORIZZAZIONE)) || (Number(b.NUMAUTORIZZAZIONE) - Number(a.NUMAUTORIZZAZIONE)));
+  }
+
+  function openRegistryDetailModal(tableName, id, keepFilters = false) {
+    const isAssoc = tableName === "Associazioni";
+    const key = isAssoc ? "ID" : "IDANAG";
+    const subject = (state.db[tableName] || []).find(x => Number(x[key]) === Number(id));
+    if (!subject) return toast("Scheda non trovata.");
+
+    if (!keepFilters) {
+      activeDetailContext = { tableName, id: Number(id), yearFilter: "ALL", searchFilter: "" };
+    } else {
+      activeDetailContext.tableName = tableName;
+      activeDetailContext.id = Number(id);
+    }
+
+    const displayName = isAssoc ? (subject.DENOMINAZIONE || "Associazione") : (subject.COGNOME || "Persona Fisica");
+    document.getElementById("regDetailBadge").textContent = isAssoc ? "ASSOCIAZIONE / ENTE" : "PERSONA FISICA";
+    document.getElementById("regDetailTitle").textContent = displayName;
+    document.getElementById("regDetailMeta").textContent = isAssoc
+      ? `ID #${subject.ID} · P.IVA ${subject.PIVA || "—"}`
+      : `ID #${subject.IDANAG} · C.F. ${subject.CFPERSONA || "—"}`;
+
+    // Sezione Associazione collegata
+    let assocSectionHtml = "";
+    if (isAssoc) {
+      assocSectionHtml = `
+        <div class="fieldset-box mt-12">
+          <div class="fieldset-title">Legale Rappresentante / Referente Associato</div>
+          <div class="detail-kv-grid">
+            <div class="kv-item"><span>Referente</span><strong>${esc(subject.COGNOME || "—")}</strong></div>
+            <div class="kv-item"><span>Qualità / Ruolo</span><strong>${esc(subject.QUALITA || "—")}</strong></div>
+            <div class="kv-item"><span>Codice Fiscale Referente</span><strong class="mono">${esc(subject.CFPERSONA || "—")}</strong></div>
+          </div>
+        </div>
+      `;
+    } else {
+      const linkedAssocs = findRelatedAssociations(subject);
+      assocSectionHtml = `
+        <div class="fieldset-box mt-12">
+          <div class="fieldset-title">Associazione Collegata</div>
+          ${linkedAssocs.length > 0
+            ? linkedAssocs.map(a => `
+              <div class="assoc-link-card">
+                <div>
+                  <strong>${esc(a.DENOMINAZIONE)}</strong>
+                  <div class="text-xs text-muted">P.IVA: <span class="mono">${esc(a.PIVA || "—")}</span> · Sede: ${esc(a.CITTAASSOCIAZIONE || "—")} · Ruolo: ${esc(a.QUALITA || "Referente")}</div>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="window.SpaziApp.openRegistryDetail('Associazioni', ${a.ID})">Apri Associazione</button>
+              </div>
+            `).join("")
+            : `<p class="text-sm text-muted" style="margin:0;">Nessuna associazione collegata a questo nominativo/codice fiscale nell'anagrafica associazioni.</p>`}
+        </div>
+      `;
+    }
+
+    // Autorizzazioni rilasciate suddivise/ricercabili per anno
+    const allAuths = findSubjectAuthorizations(tableName, subject);
+    const years = Array.from(new Set(allAuths.map(a => String(a.ANNOAUTORIZZAZIONE || "")).filter(Boolean))).sort((a, b) => Number(b) - Number(a));
+    const selYear = activeDetailContext.yearFilter;
+    const qTerm = activeDetailContext.searchFilter.trim().toLowerCase();
+
+    const filteredAuths = allAuths.filter(a => {
+      if (selYear !== "ALL" && String(a.ANNOAUTORIZZAZIONE) !== selYear) return false;
+      if (!qTerm) return true;
+      return [a.NUMAUTORIZZAZIONE, a.ANNOAUTORIZZAZIONE, a.RICHIESTA, FACILITIES[a._table]?.shortName, a.PROTDOMANDA]
+        .some(v => String(v || "").toLowerCase().includes(qTerm));
+    });
+
+    // Raggruppamento per anno se "Tutti gli anni" è selezionato
+    const groupedByYear = {};
+    filteredAuths.forEach(a => {
+      const y = String(a.ANNOAUTORIZZAZIONE || "N.D.");
+      if (!groupedByYear[y]) groupedByYear[y] = [];
+      groupedByYear[y].push(a);
+    });
+    const orderedYears = Object.keys(groupedByYear).sort((a, b) => Number(b) - Number(a));
+
+    const authTableRowsHtml = orderedYears.length > 0
+      ? orderedYears.map(y => `
+          <tr style="background: var(--bg-subtle);">
+            <td colspan="7"><strong>Anno ${esc(y)}</strong> <span class="text-xs text-muted">(${groupedByYear[y].length} autorizzazioni)</span></td>
+          </tr>
+          ${groupedByYear[y].map(a => {
+            const fac = FACILITIES[a._table];
+            const st = a.ANNULLATO
+              ? `<span class="badge badge-cancelled">Annullata</span>`
+              : `<span class="badge badge-issued">Rilasciata</span>`;
+            return `
+              <tr class="${a.ANNULLATO ? "row-cancelled" : ""}">
+                <td class="mono"><strong>${a.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${a.ANNOAUTORIZZAZIONE}</strong></td>
+                <td><strong>${esc(fac.shortName)}</strong></td>
+                <td>${esc(a.RICHIESTA || "—")}</td>
+                <td>${fmtDateIt(a.DAL)} ${a.AL && a.AL !== a.DAL ? "→ " + fmtDateIt(a.AL) : ""}</td>
+                <td class="mono">${a.GRATUITO ? "Gratuito" : fmtEur(a.DAPAGARE)}</td>
+                <td>${st}</td>
+                <td>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sm btn-ghost" onclick="window.SpaziApp.editPracticeFromDetail('${a._table}', ${a.ID})">Modifica</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="window.SpaziApp.printAuthorization('${a._table}', ${a.ID})">Stampa</button>
+                    <button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.deletePracticeFromDetail('${a._table}', ${a.ID})">Elimina</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join("")}
+        `).join("")
+      : `<tr><td colspan="7" class="text-muted">Nessuna autorizzazione rilasciata trovata con i filtri selezionati.</td></tr>`;
+
+    const infoCardsHtml = isAssoc
+      ? `
+        <div class="detail-kv-grid">
+          <div class="kv-item"><span>Denominazione</span><strong>${esc(subject.DENOMINAZIONE || "—")}</strong></div>
+          <div class="kv-item"><span>Partita IVA</span><strong class="mono">${esc(subject.PIVA || "—")}</strong></div>
+          <div class="kv-item"><span>Codice Fiscale Ente</span><strong class="mono">${esc(subject.CF || "—")}</strong></div>
+          <div class="kv-item"><span>Indirizzo Sede</span><strong>${esc(subject.INDIRIZZOASSOCIAZIONE || "—")}</strong></div>
+          <div class="kv-item"><span>Comune Sede</span><strong>${esc(subject.CITTAASSOCIAZIONE || "—")}</strong></div>
+          <div class="kv-item"><span>Telefono / Email</span><strong>${esc(subject.TELEFONO || "—")} · ${esc(subject.MAIL || "—")}</strong></div>
+        </div>
+      `
+      : `
+        <div class="detail-kv-grid">
+          <div class="kv-item"><span>Nome e Cognome</span><strong>${esc(subject.COGNOME || "—")}</strong></div>
+          <div class="kv-item"><span>Codice Fiscale</span><strong class="mono">${esc(subject.CFPERSONA || "—")}</strong></div>
+          <div class="kv-item"><span>Comune di Residenza</span><strong>${esc(subject.CITTAPERSONA || "—")}</strong></div>
+          <div class="kv-item"><span>Indirizzo</span><strong>${esc(subject.INDIRIZZOPERSONA || "—")}</strong></div>
+          <div class="kv-item"><span>Nascita</span><strong>${esc(subject.NATO || "—")} ${subject.DATANASCITA ? "(" + fmtDateIt(subject.DATANASCITA) + ")" : ""}</strong></div>
+          <div class="kv-item"><span>Telefono / Email</span><strong>${esc(subject.CELLULARE || "—")} · ${esc(subject.MAILPRIVATO || "—")}</strong></div>
+        </div>
+      `;
+
+    document.getElementById("regDetailBody").innerHTML = `
+      <div class="fieldset-box">
+        <div class="fieldset-title">Dati Anagrafici</div>
+        ${infoCardsHtml}
+      </div>
+
+      ${assocSectionHtml}
+
+      <div class="fieldset-box mt-12">
+        <div class="fieldset-header-flex">
+          <span class="fieldset-title">Autorizzazioni Già Rilasciate (${allAuths.length} totali)</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="detailAuthSearch" placeholder="Filtra evento, sala o numero..." value="${esc(activeDetailContext.searchFilter)}" style="padding:6px 10px; border:1px solid var(--border); border-radius:7px; font-size:12.5px;" />
+            <select id="detailAuthYear" style="padding:6px 10px; border:1px solid var(--border); border-radius:7px; font-size:12.5px;">
+              <option value="ALL" ${selYear === "ALL" ? "selected" : ""}>Tutti gli anni (suddivisi)</option>
+              ${years.map(y => `<option value="${y}" ${selYear === y ? "selected" : ""}>Anno ${y}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Atto N.</th>
+                <th>Struttura</th>
+                <th>Evento</th>
+                <th>Periodo</th>
+                <th>Importo</th>
+                <th>Stato</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody>${authTableRowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("detailAuthYear").addEventListener("change", e => {
+      activeDetailContext.yearFilter = e.target.value;
+      openRegistryDetailModal(tableName, id, true);
+    });
+    document.getElementById("detailAuthSearch").addEventListener("input", e => {
+      activeDetailContext.searchFilter = e.target.value;
+      openRegistryDetailModal(tableName, id, true);
+    });
+
+    document.getElementById("registryDetailModal").classList.remove("hidden");
+  }
+
+  function startNewAuthorizationFromSubject(tableName, id) {
+    const isAssoc = tableName === "Associazioni";
+    const key = isAssoc ? "ID" : "IDANAG";
+    const subject = (state.db[tableName] || []).find(x => Number(x[key]) === Number(id));
+    if (!subject) return;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const city = isAssoc ? (subject.CITTAASSOCIAZIONE || "") : (subject.CITTAPERSONA || "");
+    const isLocal = String(city).trim().toUpperCase() === "SAN MARTINO DI VENEZZE";
+
+    const row = {
+      ID: 0,
+      _version: 1,
+      PRIVATO: !isAssoc,
+      RICHIEDENTE: isAssoc ? (subject.COGNOME || "") : (subject.COGNOME || ""),
+      RESIDENZA: isAssoc ? "" : (subject.CITTAPERSONA || ""),
+      CFRICHIEDENTE: isAssoc ? (subject.CFPERSONA || "") : (subject.CFPERSONA || ""),
+      INDIRIZZOPERSONA: isAssoc ? "" : (subject.INDIRIZZOPERSONA || ""),
+      MAILPRIVATO: isAssoc ? "" : (subject.MAILPRIVATO || ""),
+      CELLULARE: isAssoc ? "" : (subject.CELLULARE || ""),
+      ASSOCIAZIONE: isAssoc ? (subject.DENOMINAZIONE || "") : "",
+      INDIRIZZOASSOCIAZIONE: isAssoc ? (subject.INDIRIZZOASSOCIAZIONE || "") : "",
+      SEDE: isAssoc ? (subject.CITTAASSOCIAZIONE || "") : "",
+      CF: isAssoc ? (subject.CF || "") : "",
+      PIVA: isAssoc ? (subject.PIVA || "") : "",
+      QUALITA: isAssoc ? (subject.QUALITA || "Presidente") : "",
+      MAIL_ASSOC: isAssoc ? (subject.MAIL || "") : "",
+      TELEFONO_ASSOC: isAssoc ? (subject.TELEFONO || "") : "",
+      LOCALE: isLocal,
+      DATADOMANDA: today,
+      PROTDOMANDA: "",
+      NUMAUTORIZZAZIONE: 0,
+      ANNOAUTORIZZAZIONE: new Date().getFullYear(),
+      DATAAUTORIZZAZIONE: today,
+      DAL: today,
+      AL: today,
+      DAORA: "09:00",
+      AORA: "12:00",
+      GIORNI: 1,
+      PLURIUTILIZZO: 1,
+      COMPLETO: false,
+      SALA: true,
+      CUCINA: false,
+      PULIZIASALA: false,
+      PULIZIACUCINA: false,
+      AUDIO: false,
+      CAUZIONE: false,
+      RISCALDAMENTO: false,
+      GIORNICUCINA: 0,
+      RICHIESTA: "",
+      REFERENTE: isAssoc ? (subject.COGNOME || "") : "",
+      NOTE: "",
+      COSTOSALA: 0,
+      COSTOPULIZIA: 0,
+      COSTOCUCINA: 0,
+      COSTOPULIZIACUCINA: 0,
+      COSTOAUDIO: 0,
+      COSTOCAUZIONE: 0,
+      COSTOCALCOLATO: 0,
+      TARIFFATOT: 0,
+      IMPONIBILE: 0,
+      IVA: 0,
+      DAPAGARE: 0,
+      GRATUITO: false,
+      MOTIVOGRATIS: "",
+      RETTIFICAGIUNTA: false,
+      IMPORTODELIBERATO: 0,
+      DELIBERARETTIFICA: "",
+      MOTIVORETTIFICA: "",
+      PAGATO: false,
+      DATAPAGATO: "",
+      IMPORTOPAGATO: 0,
+      ESITO: true,
+      FIRMA: "Responsabile del Servizio - Dott. Guido Poli",
+      ANNULLATO: false,
+      DATAANNULLATO: "",
+      MOTIVIANNULLATO: "",
+      _categoriaTariffa: "",
+      _durataBreve: true,
+        _attachments: []
+    };
+
+    document.getElementById("registryDetailModal").classList.add("hidden");
+    currentEditingRow = { table: "Prenotazioni", data: row };
+    populatePracticeForm("Prenotazioni", row);
+    document.querySelectorAll("#practiceTabs .tab-btn").forEach((b, i) => b.classList.toggle("active", i === 0));
+    document.querySelectorAll("#practiceForm .tab-pane").forEach((p, i) => p.classList.toggle("active", i === 0));
+    document.getElementById("practiceModal").classList.remove("hidden");
+  }
+
+  // --- VISTA 4: TARIFFARI ANNUALI (DELIBERE G.C.) ---
+  function renderTariffsView(container) {
+    const plans = (state.db.Tariffari || []).slice().sort((a, b) => (Number(b.Anno) - Number(a.Anno)) || a.Struttura.localeCompare(b.Struttura));
+    container.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">Tariffari Deliberati dalla Giunta Comunale</h3>
+            <p class="text-sm text-muted">Puoi modificare le tariffe vigenti o duplicare un tariffario per il nuovo anno (es. 2027) indicando la nuova Delibera G.C.</p>
+          </div>
+          <button class="btn btn-primary" id="btnNewTariffPlan">+ Nuovo Tariffario Annuale</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Struttura</th>
+                <th>Anno</th>
+                <th>Validità</th>
+                <th>Delibera G.C.</th>
+                <th>Voci</th>
+                <th>Azioni</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${plans.map(p => `
+                <tr>
+                  <td><strong>${esc(p.Struttura)}</strong></td>
+                  <td class="mono"><strong>${p.Anno}</strong></td>
+                  <td>${fmtDateIt(p.ValidaDal)} → ${fmtDateIt(p.ValidaAl)}</td>
+                  <td>${esc(p.Delibera || "—")}</td>
+                  <td>${(p.Righe || []).length} voci</td>
+                  <td>
+                    <div style="display:flex; gap:6px;">
+                      <button class="btn btn-sm btn-ghost" onclick="window.SpaziApp.editTariff(${p.ID})">Modifica Voci</button>
+                      <button class="btn btn-sm btn-secondary" onclick="window.SpaziApp.cloneTariffNextYear(${p.ID})">Duplica Anno +1</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    bindClick("btnNewTariffPlan", () => openTariffModal(null));
+  }
+
+  // --- VISTA 5: IMPOSTAZIONI CARTELLA & FILE CONDIVISO ---
+  function renderSettingsView(container) {
+    const settings = getArchiveSettings();
+    const folderLabel = fsState.dirHandle
+      ? `Cartella attiva: <strong>${esc(fsState.dirHandle.name)}</strong>`
+      : settings.folderHint
+        ? `Ultima cartella selezionata: <strong>${esc(settings.folderHint)}</strong> (clicca "Scegli Cartella" per riattivarla)`
+        : "Nessuna cartella predefinita ancora selezionata";
+
+    const fileLabel = fsState.fileHandle
+      ? `File collegato: <strong>${esc(fsState.fileHandle.name)}</strong>`
+      : `Nome file predefinito: <strong>${esc(settings.fileName)}</strong>`;
+
+    container.innerHTML = `
+      <div class="stats-split">
+        <div class="panel-card">
+          <h3 class="panel-title">1. Cartella Predefinita di Salvataggio (Consigliato)</h3>
+          <p class="text-sm text-muted">
+            Scegli una sola volta la cartella condivisa dell'ufficio (es. cartella su OneDrive/SharePoint o cartella locale condivisa). Da quel momento <strong>Apri Archivio</strong> e <strong>Salva e Chiudi</strong> leggeranno e aggiorneranno direttamente il file unico al suo interno.
+          </p>
+
+          <div class="fieldset-box" style="background: var(--bg-subtle);">
+            <div class="text-sm" style="margin-bottom:8px;">${folderLabel}</div>
+            <div class="text-sm" style="margin-bottom:12px;">${fileLabel}</div>
+
+            <div class="grid-2" style="align-items:end;">
+              <div class="field">
+                <label for="set_archive_filename">Nome file unico dell'archivio</label>
+                <input type="text" id="set_archive_filename" value="${esc(settings.fileName)}" placeholder="archivio-spazi.json" />
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="btnChooseDefaultFolder">📁 Scegli Cartella di Salvataggio</button>
+                <button type="button" class="btn btn-ghost" id="btnSaveSettingsName">Salva Nome File</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+            <button type="button" class="btn btn-secondary" id="settingsOpenNowBtn">📂 Apri e Allinea Archivio Ora</button>
+            <button type="button" class="btn btn-primary" id="settingsSaveNowBtn">💾 Salva Subito su Archivio</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title">2. Procedura Semplificata per i Colleghi</h3>
+          <ol class="text-sm" style="line-height:1.75; color: var(--ink-700); padding-left:18px;">
+            <li><strong>All'inizio del lavoro:</strong> clicca <strong>📂 Apri Archivio</strong> in alto per caricare le ultime autorizzazioni inserite dai colleghi.</li>
+            <li><strong>Durante il lavoro:</strong> inserisci o modifica le autorizzazioni normalmente (l'app salva in automatico nel browser).</li>
+            <li><strong>Quando hai finito:</strong> clicca <strong>💾 Salva e Chiudi</strong> in alto per aggiornare direttamente <code>${esc(settings.fileName)}</code> nella cartella impostata.</li>
+          </ol>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-ghost" id="settingsExportCsvBtn">📊 Scarica Tabella Excel (.csv)</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="settingsBackupCopyBtn">↓ Scarica Copia di Sicurezza (.json)</button>
+          </div>
+          <div class="text-xs text-muted mt-12">
+            Ultimo salvataggio locale: <strong>${fmtDateIt(state.db.meta.updatedAt)}</strong> a cura di <strong>${esc(state.db.meta.updatedBy)}</strong>.
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindClick("btnChooseDefaultFolder", selectDefaultArchiveFolder);
+    bindClick("btnSaveSettingsName", () => {
+      const val = document.getElementById("set_archive_filename").value.trim() || "archivio-spazi.json";
+      const cur = getArchiveSettings();
+      cur.fileName = val.endsWith(".json") ? val : `${val}.json`;
+      saveArchiveSettings(cur);
+      updateArchiveBanner();
+      renderSettingsView(container);
+      toast(`Nome file impostato su "${cur.fileName}".`);
+    });
+    bindClick("settingsOpenNowBtn", openSharedArchiveFlow);
+    bindClick("settingsSaveNowBtn", saveAndCloseSharedArchive);
+    bindClick("settingsExportCsvBtn", exportCsvReport);
+    bindClick("settingsBackupCopyBtn", exportFullJson);
+  }
+
+  // --- MODALE PRATICA / AUTORIZZAZIONE ---
+  let currentEditingRow = null;
+
+  function openPracticeModal(tableName, rowId) {
+    const targetTable = FACILITIES[tableName] ? tableName : "Prenotazioni";
+    const isNew = rowId == null || rowId === "";
+    let row;
+    if (isNew) {
+      const today = new Date().toISOString().slice(0, 10);
+      row = {
+        ID: 0,
+        _version: 1,
+        PRIVATO: true,
+        RICHIEDENTE: "",
+        RESIDENZA: "San Martino di Venezze",
+        CFRICHIEDENTE: "",
+        INDIRIZZOPERSONA: "",
+        MAILPRIVATO: "",
+        CELLULARE: "",
+        ASSOCIAZIONE: "",
+        INDIRIZZOASSOCIAZIONE: "",
+        SEDE: "",
+        CF: "",
+        PIVA: "",
+        QUALITA: "",
+        MAIL_ASSOC: "",
+        TELEFONO_ASSOC: "",
+        LOCALE: true,
+        DATADOMANDA: today,
+        PROTDOMANDA: "",
+        NUMAUTORIZZAZIONE: 0,
+        ANNOAUTORIZZAZIONE: new Date().getFullYear(),
+        DATAAUTORIZZAZIONE: today,
+        DAL: today,
+        AL: today,
+        DAORA: "09:00",
+        AORA: "12:00",
+        GIORNI: 1,
+        PLURIUTILIZZO: 1,
+        COMPLETO: false,
+        SALA: true,
+        CUCINA: false,
+        PULIZIASALA: false,
+        PULIZIACUCINA: false,
+        AUDIO: false,
+        CAUZIONE: false,
+        RISCALDAMENTO: false,
+        GIORNICUCINA: 0,
+        RICHIESTA: "",
+        REFERENTE: "",
+        NOTE: "",
+        COSTOSALA: 0,
+        COSTOPULIZIA: 0,
+        COSTOCUCINA: 0,
+        COSTOPULIZIACUCINA: 0,
+        COSTOAUDIO: 0,
+        COSTOCAUZIONE: 0,
+        COSTOCALCOLATO: 0,
+        TARIFFATOT: 0,
+        IMPONIBILE: 0,
+        IVA: 0,
+        DAPAGARE: 0,
+        GRATUITO: false,
+        MOTIVOGRATIS: "",
+        RETTIFICAGIUNTA: false,
+        IMPORTODELIBERATO: 0,
+        DELIBERARETTIFICA: "",
+        MOTIVORETTIFICA: "",
+        PAGATO: false,
+        DATAPAGATO: "",
+        IMPORTOPAGATO: 0,
+        ESITO: true,
+        FIRMA: "Responsabile del Servizio - Dott. Guido Poli",
+        ANNULLATO: false,
+        DATAANNULLATO: "",
+        MOTIVIANNULLATO: "",
+        _categoriaTariffa: "",
+        _durataBreve: true
+      };
+    } else {
+      const list = state.db[targetTable] || [];
+      const orig = list.find(x => Number(x.ID) === Number(rowId)) || list[Number(rowId)];
+      if (!orig) {
+        alert("Pratica non trovata nell'archivio (ID: " + rowId + ").");
+        return;
+      }
+      row = JSON.parse(JSON.stringify(orig));
+    }
+
+    currentEditingRow = { table: targetTable, data: row };
+    try { populatePracticeForm(targetTable, row); } catch (e) { console.error("Errore popolamento form:", e); }
+
+    // Reset tabs to Tab 1
+    document.querySelectorAll("#practiceTabs .tab-btn").forEach((b, i) => b.classList.toggle("active", i === 0));
+    document.querySelectorAll("#practiceForm .tab-pane").forEach((p, i) => p.classList.toggle("active", i === 0));
+
+    document.getElementById("practiceModal").classList.remove("hidden");
+  }
+
+  function populatePracticeForm(tableName, r) {
+    const fac = FACILITIES[tableName];
+    document.getElementById("f_id").value = r.ID || 0;
+    document.getElementById("f_version").value = r._version || 1;
+    document.getElementById("f_table").value = tableName;
+    document.getElementById("f_STRUTTURA_SELECT").value = tableName;
+    document.getElementById("f_STRUTTURA_SELECT").disabled = Number(r.ID) > 0;
+
+    document.getElementById("practiceModalBadge").textContent = fac.name.toUpperCase();
+    document.getElementById("practiceModalTitle").textContent =
+      Number(r.NUMAUTORIZZAZIONE) > 0
+        ? `Autorizzazione n. ${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${r.ANNOAUTORIZZAZIONE}`
+        : Number(r.ID) > 0 ? `Modifica Domanda #${r.ID}` : `Nuova Domanda · ${fac.shortName}`;
+
+    // Popola dropdown anagrafiche
+    const pSel = document.getElementById("f_pick_person");
+    pSel.innerHTML = `<option value="">-- Seleziona persona da anagrafica --</option>` +
+      state.db.Anagrafica.map(p => `<option value="${p.IDANAG}">${esc(p.COGNOME)} (${esc(p.CITTAPERSONA || "")})</option>`).join("");
+
+    const aSel = document.getElementById("f_pick_assoc");
+    aSel.innerHTML = `<option value="">-- Seleziona associazione da anagrafica --</option>` +
+      state.db.Associazioni.map(a => `<option value="${a.ID}">${esc(a.DENOMINAZIONE)} (${esc(a.CITTAASSOCIAZIONE || "")})</option>`).join("");
+
+    // Tipo soggetto
+    const isPriv = r.PRIVATO !== false;
+    document.getElementById("f_is_privato").checked = isPriv;
+    document.getElementById("f_is_associazione").checked = !isPriv;
+    toggleSubjectTypeUI(isPriv);
+
+    // Campi testo e date
+    const textFields = [
+      "ASSOCIAZIONE", "QUALITA", "INDIRIZZOASSOCIAZIONE", "SEDE", "MAIL_ASSOC", "CF", "PIVA", "TELEFONO_ASSOC",
+      "RICHIEDENTE", "CFRICHIEDENTE", "INDIRIZZOPERSONA", "RESIDENZA", "CELLULARE", "MAILPRIVATO",
+      "DATADOMANDA", "PROTDOMANDA", "RICHIESTA", "REFERENTE", "DAL", "AL", "GIORNI", "PLURIUTILIZZO",
+      "DAORA", "AORA", "GIORNICUCINA", "NOTE",
+      "COSTOSALA", "COSTOPULIZIA", "COSTOCUCINA", "COSTOPULIZIACUCINA", "COSTOAUDIO", "COSTOCAUZIONE",
+      "DATAPAGATO", "IMPORTOPAGATO", "MOTIVOGRATIS", "IMPORTODELIBERATO", "DELIBERARETTIFICA", "MOTIVORETTIFICA",
+      "NUMAUTORIZZAZIONE", "ANNOAUTORIZZAZIONE", "DATAAUTORIZZAZIONE", "FIRMA", "DATAANNULLATO", "MOTIVIANNULLATO"
+    ];
+    const dateInputKeys = new Set(["DATADOMANDA", "DAL", "AL", "DATAPAGATO", "DATAAUTORIZZAZIONE", "DATAANNULLATO"]);
+    textFields.forEach(k => {
+      const el = document.getElementById("f_" + k);
+      if (!el) return;
+      if (dateInputKeys.has(k)) {
+        el.value = toIsoDateInput(r[k]);
+      } else {
+        el.value = r[k] ?? "";
+      }
+    });
+
+    const boolFields = [
+      "LOCALE", "COMPLETO", "SALA", "CUCINA", "PULIZIASALA", "PULIZIACUCINA",
+      "AUDIO", "CAUZIONE", "RISCALDAMENTO", "PAGATO", "GRATUITO", "RETTIFICAGIUNTA", "ESITO", "ANNULLATO"
+    ];
+    boolFields.forEach(k => {
+      const el = document.getElementById("f_" + k);
+      if (el) el.checked = Boolean(r[k]);
+    });
+
+    updateFacilitySpecificFields(tableName);
+    populateTariffCategoryDropdown(tableName, r);
+    refreshTotalsDisplay();
+    renderAttachmentsList(r._attachments || []);
+    refreshPagoPaPreview();
+
+    const issued = Number(r.NUMAUTORIZZAZIONE) > 0;
+    document.getElementById("btnPrintAuthFromModal").classList.toggle("hidden", !issued);
+    
+  }
+
+  function toggleSubjectTypeUI(isPriv) {
+    document.getElementById("lookupPersonBox").classList.toggle("hidden", !isPriv);
+    document.getElementById("lookupAssocBox").classList.toggle("hidden", isPriv);
+    document.getElementById("assocFieldsGroup").classList.toggle("hidden", isPriv);
+    document.getElementById("personFieldsetTitle").textContent = isPriv
+      ? "Dati Richiedente Persona Fisica"
+      : "Dati Legale Rappresentante / Referente";
+  }
+
+  function updateFacilitySpecificFields(tableName) {
+    const isForum = tableName === "Prenotazioni";
+    const isSala = tableName === "Prenotazioni_SALA";
+    document.getElementById("wrap_CUCINA").classList.toggle("hidden", !isForum);
+    document.getElementById("wrap_PULIZIACUCINA").classList.toggle("hidden", !isForum);
+    document.getElementById("wrap_AUDIO").classList.toggle("hidden", !isForum);
+    document.getElementById("wrap_PULIZIASALA").classList.toggle("hidden", isSala);
+    document.getElementById("wrap_CAUZIONE").classList.toggle("hidden", isSala);
+    document.getElementById("wrap_RISCALDAMENTO").classList.toggle("hidden", !isSala);
+    document.getElementById("kitchenDaysRow").querySelector(".field").classList.toggle("hidden", !isForum);
+  }
+
+  function populateTariffCategoryDropdown(tableName, r) {
+    const fac = FACILITIES[tableName];
+    const plan = selectTariffPlan(fac.tariffName, r);
+    document.getElementById("activeTariffLabel").textContent =
+      `Tariffario attivo: ${plan.Struttura} ${plan.Anno} (${plan.Delibera || "Delibera G.C."})`;
+    document.getElementById("activeTariffNote").textContent = plan.Note || "Importi IVA inclusa.";
+
+    const catSelect = document.getElementById("f_CATEGORIA_TARIFFA");
+    const baseLines = (plan.Righe || []).filter(x => x.Codice && x.Codice.startsWith("BASE_"));
+    catSelect.innerHTML = baseLines.map(line =>
+      `<option value="${esc(line.Codice)}" ${r._categoriaTariffa === line.Codice ? "selected" : ""}>${esc(line.Descrizione)}</option>`
+    ).join("");
+    document.getElementById("f_DURATA_FASCIA").value = r._durataBreve === false ? "giorno" : "breve";
+  }
+
+  function readPracticeForm() {
+    const tableName = document.getElementById("f_STRUTTURA_SELECT").value;
+    const isPriv = document.getElementById("f_is_privato").checked;
+    const obj = {
+      ...(currentEditingRow ? currentEditingRow.data : {}),
+      ID: Number(document.getElementById("f_id").value) || 0,
+      _version: Number(document.getElementById("f_version").value) || 1,
+      PRIVATO: isPriv,
+      ASSOCIAZIONE: isPriv ? "" : document.getElementById("f_ASSOCIAZIONE").value.trim(),
+      QUALITA: isPriv ? "" : document.getElementById("f_QUALITA").value.trim(),
+      INDIRIZZOASSOCIAZIONE: isPriv ? "" : document.getElementById("f_INDIRIZZOASSOCIAZIONE").value.trim(),
+      SEDE: isPriv ? "" : document.getElementById("f_SEDE").value.trim(),
+      MAIL_ASSOC: isPriv ? "" : document.getElementById("f_MAIL_ASSOC").value.trim(),
+      CF: isPriv ? "" : document.getElementById("f_CF").value.trim().toUpperCase(),
+      PIVA: isPriv ? "" : document.getElementById("f_PIVA").value.trim(),
+      TELEFONO_ASSOC: isPriv ? "" : document.getElementById("f_TELEFONO_ASSOC").value.trim(),
+      RICHIEDENTE: document.getElementById("f_RICHIEDENTE").value.trim(),
+      CFRICHIEDENTE: document.getElementById("f_CFRICHIEDENTE").value.trim().toUpperCase(),
+      INDIRIZZOPERSONA: document.getElementById("f_INDIRIZZOPERSONA").value.trim(),
+      RESIDENZA: document.getElementById("f_RESIDENZA").value.trim(),
+      CELLULARE: document.getElementById("f_CELLULARE").value.trim(),
+      MAILPRIVATO: document.getElementById("f_MAILPRIVATO").value.trim(),
+      LOCALE: document.getElementById("f_LOCALE").checked,
+      DATADOMANDA: document.getElementById("f_DATADOMANDA").value,
+      PROTDOMANDA: document.getElementById("f_PROTDOMANDA").value.trim(),
+      RICHIESTA: document.getElementById("f_RICHIESTA").value.trim(),
+      REFERENTE: document.getElementById("f_REFERENTE").value.trim(),
+      DAL: document.getElementById("f_DAL").value,
+      AL: document.getElementById("f_AL").value,
+      GIORNI: Math.max(1, Number(document.getElementById("f_GIORNI").value) || 1),
+      PLURIUTILIZZO: Math.max(1, Number(document.getElementById("f_PLURIUTILIZZO").value) || 1),
+      DAORA: document.getElementById("f_DAORA").value,
+      AORA: document.getElementById("f_AORA").value,
+      COMPLETO: document.getElementById("f_COMPLETO").checked,
+      SALA: document.getElementById("f_SALA").checked,
+      CUCINA: document.getElementById("f_CUCINA").checked,
+      PULIZIASALA: document.getElementById("f_PULIZIASALA").checked,
+      PULIZIACUCINA: document.getElementById("f_PULIZIACUCINA").checked,
+      AUDIO: document.getElementById("f_AUDIO").checked,
+      CAUZIONE: document.getElementById("f_CAUZIONE").checked,
+      RISCALDAMENTO: document.getElementById("f_RISCALDAMENTO").checked,
+      GIORNICUCINA: Math.max(0, Number(document.getElementById("f_GIORNICUCINA").value) || 0),
+      NOTE: document.getElementById("f_NOTE").value.trim(),
+      _categoriaTariffa: document.getElementById("f_CATEGORIA_TARIFFA").value,
+      _durataBreve: document.getElementById("f_DURATA_FASCIA").value === "breve",
+      _attachments: (currentEditingRow && currentEditingRow.data && Array.isArray(currentEditingRow.data._attachments)) ? currentEditingRow.data._attachments : [],
+      COSTOSALA: Number(document.getElementById("f_COSTOSALA").value) || 0,
+      COSTOPULIZIA: Number(document.getElementById("f_COSTOPULIZIA").value) || 0,
+      COSTOCUCINA: Number(document.getElementById("f_COSTOCUCINA").value) || 0,
+      COSTOPULIZIACUCINA: Number(document.getElementById("f_COSTOPULIZIACUCINA").value) || 0,
+      COSTOAUDIO: Number(document.getElementById("f_COSTOAUDIO").value) || 0,
+      COSTOCAUZIONE: Number(document.getElementById("f_COSTOCAUZIONE").value) || 0,
+      PAGATO: document.getElementById("f_PAGATO").checked,
+      DATAPAGATO: document.getElementById("f_DATAPAGATO").value,
+      IMPORTOPAGATO: Number(document.getElementById("f_IMPORTOPAGATO").value) || 0,
+      GRATUITO: document.getElementById("f_GRATUITO").checked,
+      MOTIVOGRATIS: document.getElementById("f_MOTIVOGRATIS").value.trim(),
+      RETTIFICAGIUNTA: document.getElementById("f_RETTIFICAGIUNTA").checked,
+      IMPORTODELIBERATO: Number(document.getElementById("f_IMPORTODELIBERATO").value) || 0,
+      DELIBERARETTIFICA: document.getElementById("f_DELIBERARETTIFICA").value.trim(),
+      MOTIVORETTIFICA: document.getElementById("f_MOTIVORETTIFICA").value.trim(),
+      NUMAUTORIZZAZIONE: Number(document.getElementById("f_NUMAUTORIZZAZIONE").value) || 0,
+      ANNOAUTORIZZAZIONE: Number(document.getElementById("f_ANNOAUTORIZZAZIONE").value) || new Date().getFullYear(),
+      DATAAUTORIZZAZIONE: document.getElementById("f_DATAAUTORIZZAZIONE").value,
+      ESITO: document.getElementById("f_ESITO").checked,
+      FIRMA: document.getElementById("f_FIRMA").value.trim(),
+      ANNULLATO: document.getElementById("f_ANNULLATO").checked,
+      DATAANNULLATO: document.getElementById("f_DATAANNULLATO").value,
+      MOTIVIANNULLATO: document.getElementById("f_MOTIVIANNULLATO").value.trim()
+    };
+    return { tableName, row: finalizeAmounts(obj) };
+  }
+
+  function refreshTotalsDisplay() {
+    const { row } = readPracticeForm();
+    document.getElementById("disp_COSTOCALCOLATO").textContent = fmtEur(row.COSTOCALCOLATO);
+    document.getElementById("disp_IMPONIBILE").textContent = fmtEur(row.IMPONIBILE);
+    document.getElementById("disp_IVA").textContent = fmtEur(row.IVA);
+    document.getElementById("disp_DAPAGARE").textContent = fmtEur(row.DAPAGARE);
+  }
+
+  function calculateTariffIntoForm() {
+    try {
+      const { tableName, row } = readPracticeForm();
+      const fac = FACILITIES[tableName];
+      const plan = selectTariffPlan(fac.tariffName, row);
+      const line = (plan.Righe || []).find(x => x.Codice === row._categoriaTariffa) || plan.Righe[0];
+      if (!line) throw new Error("Seleziona una categoria tariffaria valida.");
+
+      const shortUse = row._durataBreve;
+      const baseCost = computeBaseRate(line, row.LOCALE, shortUse, row.GIORNI, row.PLURIUTILIZZO, row.RISCALDAMENTO);
+      document.getElementById("f_COSTOSALA").value = baseCost.toFixed(2);
+
+      const getExtra = (code, enabled, customDays = 1) => {
+        if (!enabled) return 0;
+        const extraLine = (plan.Righe || []).find(x => x.Codice === code);
+        if (!extraLine) return 0;
+        if (extraLine.Unita === "servizio" || extraLine.Unita === "cauzione") {
+          return row.LOCALE ? Number(extraLine.AgevolataBreve) : Number(extraLine.OrdinariaBreve);
+        }
+        return computeBaseRate(extraLine, row.LOCALE, shortUse, customDays, 1, false);
+      };
+
+      const kDays = row.GIORNICUCINA > 0 ? row.GIORNICUCINA : row.GIORNI;
+      document.getElementById("f_COSTOCUCINA").value = getExtra("CUCINA", row.CUCINA, kDays).toFixed(2);
+      document.getElementById("f_COSTOPULIZIA").value = getExtra("PULIZIASALA", row.PULIZIASALA, 1).toFixed(2);
+      document.getElementById("f_COSTOPULIZIACUCINA").value = getExtra("PULIZIACUCINA", row.PULIZIACUCINA, 1).toFixed(2);
+      document.getElementById("f_COSTOAUDIO").value = getExtra("AUDIO", row.AUDIO, 1).toFixed(2);
+      document.getElementById("f_COSTOCAUZIONE").value = getExtra("CAUZIONE", row.CAUZIONE, 1).toFixed(2);
+
+      refreshTotalsDisplay();
+      toast(`Tariffe calcolate da ${plan.Delibera || "tariffario " + plan.Anno}.`);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+
+  function deletePractice(tableName, rowId, refreshDetailModal = false) {
+    const fac = FACILITIES[tableName];
+    const list = state.db[tableName] || [];
+    const idx = list.findIndex(x => Number(x.ID) === Number(rowId));
+    if (idx < 0) return toast("Autorizzazione / pratica non trovata.");
+
+    const target = list[idx];
+    const numAct = Number(target.NUMAUTORIZZAZIONE) > 0
+      ? `n. ${target.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${target.ANNOAUTORIZZAZIONE}`
+      : `bozza #${target.ID}`;
+    const who = target.ASSOCIAZIONE || target.RICHIEDENTE || "richiedente non indicato";
+
+    if (!confirm(`Vuoi eliminare definitivamente l'autorizzazione ${numAct} (${fac.shortName}) intestata a ${who}?\n\nLe statistiche verranno ricalcolate e il numero sarà nuovamente disponibile.`)) {
+      return;
+    }
+
+    list.splice(idx, 1);
+    saveDatabase("Autorizzazione eliminata");
+
+    if (refreshDetailModal && activeDetailContext.tableName && activeDetailContext.id != null) {
+      openRegistryDetailModal(activeDetailContext.tableName, activeDetailContext.id, true);
+    }
+    renderCurrentView();
+    toast(`Autorizzazione ${numAct} eliminata. Statistiche e numerazione aggiornate.`);
+  }
+
+  function savePractice(issueAuthorization) {
+    try {
+      const { tableName, row } = readPracticeForm();
+      const fac = FACILITIES[tableName];
+
+      if (!row.RICHIEDENTE && !row.ASSOCIAZIONE) {
+        throw new Error("Inserisci il nominativo del richiedente o dell'associazione.");
+      }
+      if (row.DAL && row.AL && row.AL < row.DAL) {
+        throw new Error("La data finale ('Al giorno') non può precedere la data iniziale.");
+      }
+      if (row.GRATUITO && !row.MOTIVOGRATIS) {
+        throw new Error("Indica il motivo della concessione gratuita nella scheda 'Decisioni Giunta & Esenzioni'.");
+      }
+      if (row.RETTIFICAGIUNTA && (!row.DELIBERARETTIFICA || !row.MOTIVORETTIFICA)) {
+        throw new Error("Per applicare un importo deliberato dalla Giunta indica gli estremi della delibera e la motivazione.");
+      }
+      if (row.ANNULLATO && (!row.DATAANNULLATO || !row.MOTIVIANNULLATO)) {
+        throw new Error("Per annullare un'autorizzazione è obbligatorio indicare data e motivo di annullamento.");
+      }
+
+      const list = state.db[tableName];
+      const existingIdx = list.findIndex(x => Number(x.ID) === Number(row.ID) && Number(row.ID) > 0);
+
+      if (issueAuthorization && !(Number(row.NUMAUTORIZZAZIONE) > 0)) {
+        if (!row.ESITO) throw new Error("Per rilasciare l'autorizzazione è necessario l'esito favorevole.");
+        if (row.ANNULLATO) throw new Error("Impossibile rilasciare un'autorizzazione contrassegnata come annullata.");
+        if (!row.DATAAUTORIZZAZIONE) row.DATAAUTORIZZAZIONE = new Date().toISOString().slice(0, 10);
+
+        const year = Number(row.ANNOAUTORIZZAZIONE) || new Date().getFullYear();
+        const maxNum = list
+          .filter(x => !fac.annualReset || Number(x.ANNOAUTORIZZAZIONE) === year)
+          .reduce((m, x) => Math.max(m, Number(x.NUMAUTORIZZAZIONE) || 0), 0);
+        const nextNum = maxNum + 1;
+
+        if (!confirm(`Confermi il rilascio dell'autorizzazione n. ${nextNum}${fac.codeSuffix} / ${year} per ${fac.name}?\nImporto da pagare: ${fmtEur(row.DAPAGARE)}`)) {
+          return;
+        }
+        row.NUMAUTORIZZAZIONE = nextNum;
+      }
+
+      if (existingIdx >= 0) {
+        row._version = (Number(list[existingIdx]._version) || 1) + 1;
+        row._updatedAt = new Date().toISOString();
+        list[existingIdx] = row;
+      } else {
+        row.ID = nextId(list, "ID");
+        row._version = 1;
+        row._createdAt = new Date().toISOString();
+        row._updatedAt = row._createdAt;
+        list.push(row);
+      }
+
+      saveDatabase(fac.shortName);
+      document.getElementById("practiceModal").classList.add("hidden");
+      renderCurrentView();
+      toast(
+        issueAuthorization && row.NUMAUTORIZZAZIONE > 0
+          ? `Autorizzazione n. ${row.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${row.ANNOAUTORIZZAZIONE} rilasciata!`
+          : "Pratica salvata correttamente."
+      );
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  // --- STAMPA AUTORIZZAZIONE E RICEVUTA (Fedeli ai modelli Access del Comune di San Martino di Venezze) ---
+  function printAuthorization(tableName, rowId) {
+    const fac = FACILITIES[tableName];
+    const r = (state.db[tableName] || []).find(x => Number(x.ID) === Number(rowId));
+    if (!r) return;
+
+    const isAssoc = !r.PRIVATO && Boolean(r.ASSOCIAZIONE);
+    const titleStructure =
+      tableName === "Prenotazioni"
+        ? "Autorizzazione utilizzo struttura comunale “FORUM SAN MARTINO”."
+        : tableName === "Prenotazioni_CASA"
+          ? "Autorizzazione utilizzo struttura comunale “C.A.S.A.” Fraz. Beverare."
+          : "Autorizzazione utilizzo struttura comunale “SALA CIVICA CAPOLUOGO”.";
+
+    const holderRows = isAssoc
+      ? `
+        <tr><td colspan="2"><strong>${esc(r.ASSOCIAZIONE)}</strong></td></tr>
+        <tr><td class="a4-lbl">ASSOCIAZIONE - ENTE</td><td>${esc(r.ASSOCIAZIONE)}</td></tr>
+        <tr><td class="a4-lbl">CON SEDE IN</td><td>${esc(r.INDIRIZZOASSOCIAZIONE || "")} ${r.SEDE ? "— " + esc(r.SEDE) : ""}</td></tr>
+        <tr><td class="a4-lbl">C. FISCALE - P. IVA</td><td>${esc(r.CF || "")} ${r.PIVA ? " / P.IVA " + esc(r.PIVA) : ""}</td></tr>
+        <tr><td class="a4-lbl">RAPPRESENTATA DA</td><td><strong>${esc(r.RICHIEDENTE || "")}</strong></td></tr>
+        <tr><td class="a4-lbl">IN QUALITA' DI</td><td>${esc(r.QUALITA || "Legale rappresentante")}</td></tr>
+        <tr><td class="a4-lbl">C. FISCALE</td><td>${esc(r.CFRICHIEDENTE || "—")}</td></tr>
+        <tr><td class="a4-lbl">MAIL</td><td>${esc(r.MAIL_ASSOC || r.MAILPRIVATO || "—")}</td></tr>
+      `
+      : `
+        <tr><td colspan="2"><strong>${esc(r.RICHIEDENTE)}</strong></td></tr>
+        <tr><td class="a4-lbl">RESIDENTE IN</td><td>${esc(r.INDIRIZZOPERSONA || "")} ${r.RESIDENZA ? "— " + esc(r.RESIDENZA) : ""}</td></tr>
+        <tr><td class="a4-lbl">C. FISCALE</td><td>${esc(r.CFRICHIEDENTE || "—")}</td></tr>
+        <tr><td class="a4-lbl">TELEFONO</td><td>${esc(r.CELLULARE || "—")}</td></tr>
+        <tr><td class="a4-lbl">MAIL</td><td>${esc(r.MAILPRIVATO || "—")}</td></tr>
+      `;
+
+    const noteText = r.NOTE && String(r.NOTE).trim()
+      ? esc(r.NOTE)
+      : "Si prega di osservare l'orario autorizzato e di provvedere a propria cura a differenziare e smaltire dopo l'evento i rifiuti prodotti";
+
+    const giuntaNote = r.RETTIFICAGIUNTA
+      ? `<div class="a4-notes-line"><strong>Rettifica importo deliberata dalla Giunta Comunale:</strong> ${esc(r.DELIBERARETTIFICA)} — ${esc(r.MOTIVORETTIFICA)} (Importo deliberato: ${fmtEur(r.IMPORTODELIBERATO)}).</div>`
+      : "";
+
+    const chk = flag => (flag ? "✔ " : "");
+
+    const html = `
+      <div class="a4-page a4-page-first">
+        ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-title">${titleStructure}</div>
+        <div class="a4-num-line">
+          NUM ${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} DEL ${fmtDateIt(r.DATAAUTORIZZAZIONE)}
+        </div>
+
+        <div class="a4-two-cols">
+          <div class="a4-boxed-section" style="margin-bottom:0;">
+            <div class="a4-section-title">DATI RICHIEDENTE</div>
+            <table class="a4-grid">${holderRows}</table>
+          </div>
+
+          <div class="a4-boxed-section" style="margin-bottom:0;">
+            <div class="a4-section-title">DATI AUTORIZZAZIONE</div>
+            <table class="a4-grid">
+              <tr><td class="a4-lbl">Richiesta del</td><td>${fmtDateIt(r.DATADOMANDA)} ${r.PROTDOMANDA ? "· Prot. " + esc(r.PROTDOMANDA) : ""}</td></tr>
+              <tr><td class="a4-lbl">GIORNI</td><td><strong>${r.GIORNI || 1}</strong> (Utilizzi: ${r.PLURIUTILIZZO || 1})</td></tr>
+              <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong></td></tr>
+              <tr><td class="a4-lbl">ORARIO DALLE</td><td><strong>${esc(r.DAORA || "—")}</strong> ALLE <strong>${esc(r.AORA || "—")}</strong></td></tr>
+              <tr><td class="a4-lbl">EVENTO PREVISTO</td><td><strong>${esc(r.RICHIESTA || "—")}</strong></td></tr>
+              <tr><td class="a4-lbl">Referente sul luogo</td><td>${esc(r.REFERENTE || r.RICHIEDENTE || "—")} ${r.QUALITA ? "- " + esc(r.QUALITA) : ""}</td></tr>
+            </table>
+          </div>
+        </div>
+
+        <div class="a4-section-title" style="margin-top:8px;">TARIFFA UTILIZZO</div>
+        <div class="a4-tariff-bar">
+          <div class="a4-tariff-cell"><span>IMPONIBILE</span><strong>${fmtEur(r.IMPONIBILE)}</strong></div>
+          <div class="a4-tariff-cell"><span>IVA</span><strong>${fmtEur(r.IVA)}</strong></div>
+          <div class="a4-tariff-cell"><span>TOTALE CALCOLATO</span><strong>${fmtEur(r.TARIFFATOT)}</strong></div>
+          <div class="a4-tariff-cell"><span>TOTALE DA PAGARE</span><strong>${r.GRATUITO ? "€ 0,00 (Gratuito)" : fmtEur(r.DAPAGARE)}</strong></div>
+        </div>
+
+        <div class="a4-section-title">DETTAGLIO RICHIESTE E RELATIVI COSTI (IVA inclusa)</div>
+        <table class="a4-cost-table">
+          <tbody>
+            <tr>
+              <td class="a4-lbl">${chk(r.SALA)}COSTO UTILIZZO SALA</td>
+              <td style="text-align:right; width:18%;"><strong>${fmtEur(r.COSTOSALA)}</strong></td>
+              <td class="a4-lbl" style="width:16%;">giorni</td>
+              <td style="text-align:right; width:10%;">${r.GIORNI || 1}</td>
+            </tr>
+            <tr>
+              <td class="a4-lbl">${chk(r.CUCINA)}CUCINA</td>
+              <td style="text-align:right;"><strong>${fmtEur(r.COSTOCUCINA)}</strong></td>
+              <td class="a4-lbl">giorni</td>
+              <td style="text-align:right;">${r.GIORNICUCINA || 0}</td>
+            </tr>
+            <tr>
+              <td class="a4-lbl">${chk(r.PULIZIACUCINA)}PULIZIACUCINA</td>
+              <td style="text-align:right;"><strong>${fmtEur(r.COSTOPULIZIACUCINA)}</strong></td>
+              <td class="a4-lbl">${chk(r.PULIZIASALA)}PULIZIASALA</td>
+              <td style="text-align:right;"><strong>${fmtEur(r.COSTOPULIZIA)}</strong></td>
+            </tr>
+            <tr>
+              <td class="a4-lbl">${chk(r.CAUZIONE)}CAUZIONE</td>
+              <td style="text-align:right;"><strong>${fmtEur(r.COSTOCAUZIONE)}</strong></td>
+              <td class="a4-lbl">${chk(r.AUDIO)}AUDIO</td>
+              <td style="text-align:right;"><strong>${fmtEur(r.COSTOAUDIO)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="a4-page a4-page-first">
+        ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-pagopa">
+          <p style="margin:0 0 6px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
+          <p style="margin:0 0 6px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
+          <p style="margin:0 0 4px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong></p>
+          <p style="margin:0 0 6px;"><strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
+          <p style="margin:0;">Oppure con l'avviso di pagamento allegato:<br/>
+          presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca);<br/>
+          presso le <strong>Agenzie del suo Istituto Bancario</strong><br/>
+          presso gli <strong>Uffici Postali</strong>.</p>
+        </div>
+
+        <div class="a4-section-title" style="margin-top:12px;">NOTE PARTICOLARI</div>
+        <div class="a4-notes-line">${noteText}</div>
+        ${giuntaNote}
+
+        <div class="a4-clauses" style="margin-top:12px;">
+          <p>La presente autorizzazione non permette al titolare altre attività per le quali sono prescritte apposite autorizzazioni ed è accordata:<br/>
+          a) senza pregiudizio dei diritti di terzi;<br/>
+          b) con l'obbligo di riparare tutti gli eventuali danni derivanti dall'occupazione e di riconsegnare lo spazio assegnato nello stesso stato in cui si trovava al momento della consegna.</p>
+
+          <p>L'Amministrazione Comunale declina ogni responsabilità per danni a cose e persone che si dovessero verificare durante l'effettuazione dell'iniziativa di intrattenimento in questione, responsabilità che si intende a carico del richiedente, come da assunzione di responsabilità pervenuta unitamente alla richiesta di utilizzo dell'impianto.</p>
+
+          <p>La presente autorizzazione è comunque subordinata all'osservanza di tutte le disposizioni in materia di pubblici spettacoli, di igiene e di sicurezza e prevenzione incendi.</p>
+        </div>
+      </div>
+
+      <div class="a4-page a4-page-last">
+        ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-clauses">
+          <p><strong>Ai sensi dell'art. 8 del vigente Regolamento Comunale per l'utilizzo della struttura, è fatto obbligo a ciascun soggetto utilizzatore:</strong></p>
+          <ol type="a">
+            <li>di individuare un responsabile/referente per l'utilizzo della struttura; in mancanza di tale indicazione, si farà riferimento legale al rappresentante dell'associazione o del soggetto autorizzato all'utilizzo della struttura;</li>
+            <li>di garantire la presenza del concessionario o suo delegato responsabile durante il periodo d'uso al fine di garantire l'osservanza del presente Regolamento;</li>
+            <li>di comunicare il referente responsabile dell'utilizzo dell'impianto di allarme, al quale verranno comunicate, con obbligo di riservatezza, le modalità di funzionamento del medesimo stabilite dal competente ufficio tecnico;</li>
+            <li>di apporre la firma nell'apposito registro presenze, a conferma dell'attività svolta e per eventuali osservazioni;</li>
+            <li>di richiedere preventivamente l'assenso ad utilizzare strumentazione e/o attrezzatura non in dotazione della struttura;</li>
+            <li>di fare segnalazione immediata all'Amministrazione comunale di eventuali danni riscontrati o provocati;</li>
+            <li>di garantire la diminuzione dell'intensità della musica dalle ore 23,00 alle ore 1,00 in modo da non arrecare disturbo alla quiete pubblica;</li>
+            <li>di riconsegnare i locali, le attrezzature e gli arredi, al termine dell'utilizzo, nelle medesime condizioni in cui sono stati consegnati ed in perfetto stato, compresa la pulizia con prodotti idonei, presenti nella struttura e forniti dal Comune. Qualora invece la pulizia non venga eseguita, l'utilizzatore è tenuto a corrispondere all'ente la tariffa prevista per le pulizie;</li>
+            <li>di occuparsi, al termine dell'utilizzo, dello spegnimento delle apparecchiature elettriche e della chiusura attenta dei vari ingressi, comprese le finestre.</li>
+          </ol>
+
+          <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo.</p>
+
+          <p>Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
+
+          <p style="margin-top:8px;"><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
+          <ol type="a">
+            <li>svolgere attività diverse da quelle consentite e/o autorizzate;</li>
+            <li>utilizzare la struttura al di fuori degli orari consentiti e/o autorizzati;</li>
+            <li>accedere ed utilizzare la struttura in assenza di specifica autorizzazione;</li>
+            <li>detenere le chiavi di accesso della struttura senza regolare autorizzazione, ovvero duplicare le chiavi che vengono fornite al richiedente, pena la sanzione pecuniaria, pari a Euro 200,00, nonchè formale denuncia per appropriazione indebita;</li>
+            <li>sub-concedere parzialmente o totalmente a terzi gli spazi avuti in uso;</li>
+            <li>spostare le attrezzature di proprietà comunale senza la preventiva autorizzazione dell'Amministrazione Comunale o usare le stesse attrezzature al di fuori della struttura cui sono destinate;</li>
+            <li>apportare modifiche ad impianti fissi o mobili o introdurre altri impianti fissi o mobili senza il preventivo consenso dell'amministrazione comunale; eventuali strutture ed impianti autorizzati dovranno essere rimossi al termine della concessione;</li>
+            <li>depositare materiale privato nella struttura o in altri locali in assenza di specifica autorizzazione scritta;</li>
+            <li>sporcare o imbrattare la struttura e/o le sue pertinenze e/o le relative attrezzature e servizi;</li>
+            <li>utilizzare la struttura come sede di associazioni;</li>
+            <li>protrarre oltre le ore 1,00 qualsiasi attività musicale o che comunque possa arrecare disturbo alla quiete pubblica;</li>
+            <li>somministrare bevande alcoliche ai minorenni, così come previsto dalle vigenti disposizioni in materia.</li>
+          </ol>
+        </div>
+
+        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:6px;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
+
+        <div class="a4-sign-row">
+          <div>${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
+          <div style="text-align:center;">
+            <strong>Firmato</strong><br/>
+            <strong>${esc(r.FIRMA || "Dott. Guido Poli")}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("printModalTitle").textContent = "SPAZI COMUNE - SMV";
+    document.getElementById("printSheetContent").innerHTML = html;
+    document.getElementById("printModal").classList.remove("hidden");
+  }
+
+  function printReceipt(tableName, rowId) {
+    const fac = FACILITIES[tableName];
+    const r = (state.db[tableName] || []).find(x => Number(x.ID) === Number(rowId));
+    if (!r) return;
+    const recipient = r.ASSOCIAZIONE || r.RICHIEDENTE || "—";
+
+    const html = `
+      <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+      <div class="a4-title">RICEVUTA · AUTORIZZAZIONE RILASCIATA</div>
+      <div class="a4-num-line">Atto n. ${r.NUMAUTORIZZAZIONE}${fac.codeSuffix} / ${r.ANNOAUTORIZZAZIONE} del ${fmtDateIt(r.DATAAUTORIZZAZIONE)}</div>
+      <table class="a4-cost-table" style="margin-top:20px;">
+        <tbody>
+          <tr><th style="width:35%;">Struttura concessa</th><td><strong>${fac.name}</strong></td></tr>
+          <tr><th>Intestatario</th><td><strong>${esc(recipient)}</strong></td></tr>
+          <tr><th>Referente / Richiedente</th><td>${esc(r.RICHIEDENTE || "—")}</td></tr>
+          <tr><th>Oggetto dell'iniziativa</th><td>${esc(r.RICHIESTA || "—")}</td></tr>
+          <tr><th>Periodo autorizzato</th><td>Dal ${fmtDateIt(r.DAL)} al ${fmtDateIt(r.AL)} (${r.DAORA || ""} - ${r.AORA || ""})</td></tr>
+          <tr><th>Costo calcolato</th><td>${fmtEur(r.COSTOCALCOLATO)}</td></tr>
+          <tr><th>Totale da pagare</th><td><strong>${r.GRATUITO ? "€ 0,00 (Concessione gratuita)" : fmtEur(r.DAPAGARE)}</strong></td></tr>
+          <tr><th>Stato pagamento</th><td>${r.GRATUITO ? "Non dovuto" : r.PAGATO ? `Pagato il ${fmtDateIt(r.DATAPAGATO)} (${fmtEur(r.IMPORTOPAGATO || r.DAPAGARE)})` : "Da versare tramite PagoPA"}</td></tr>
+        </tbody>
+      </table>
+      <div class="a4-sign-row" style="margin-top:45px;">
+        <div>Data stampa: ${new Date().toLocaleDateString("it-IT")}</div>
+        <div style="text-align:center;"><strong>Firmato</strong><br/><strong>${esc(r.FIRMA || "Dott. Guido Poli")}</strong></div>
+      </div>
+    `;
+    document.getElementById("printModalTitle").textContent = "SPAZI COMUNE - SMV";
+    document.getElementById("printSheetContent").innerHTML = html;
+    document.getElementById("printModal").classList.remove("hidden");
+  }
+
+  // --- MODALE GESTIONE TARIFFARI ---
+  let editingTariffLines = [];
+
+  function openTariffModal(tariffId) {
+    let plan;
+    if (tariffId == null) {
+      const y = new Date().getFullYear();
+      plan = {
+        ID: 0,
+        _version: 1,
+        Struttura: "Forum",
+        Anno: y,
+        ValidaDal: `${y}-01-01`,
+        ValidaAl: `${y}-12-31`,
+        Criterio: "Anno di utilizzo",
+        Delibera: "",
+        Note: "",
+        Righe: [
+          {
+            Codice: "BASE_ENTI",
+            Descrizione: "Enti pubblici, associazioni di categoria e terzo settore",
+            OrdinariaBreve: 50, OrdinariaGiorno: 100, AgevolataBreve: 25, AgevolataGiorno: 45,
+            PrimiGiorniOrdinaria: 0, GiorniSuccessiviOrdinaria: 0, PrimiGiorniAgevolata: 0, GiorniSuccessiviAgevolata: 0,
+            MassimoGiorni: 0, Unita: "fascia durata", Note: ""
+          }
+        ]
+      };
+    } else {
+      const found = state.db.Tariffari.find(p => Number(p.ID) === Number(tariffId));
+      if (!found) return;
+      plan = JSON.parse(JSON.stringify(found));
+    }
+
+    document.getElementById("t_id").value = plan.ID || 0;
+    document.getElementById("t_Struttura").value = plan.Struttura;
+    document.getElementById("t_Anno").value = plan.Anno;
+    document.getElementById("t_ValidaDal").value = plan.ValidaDal;
+    document.getElementById("t_ValidaAl").value = plan.ValidaAl;
+    document.getElementById("t_Criterio").value = plan.Criterio || "Anno di utilizzo";
+    document.getElementById("t_Delibera").value = plan.Delibera || "";
+    document.getElementById("t_Note").value = plan.Note || "";
+    document.getElementById("tariffModalTitle").textContent = plan.ID
+      ? `Tariffario ${plan.Struttura} · Anno ${plan.Anno}`
+      : "Nuovo Tariffario Annuale";
+
+    editingTariffLines = plan.Righe || [];
+    renderTariffLinesTable();
+    document.getElementById("tariffModal").classList.remove("hidden");
+  }
+
+  function renderTariffLinesTable() {
+    const tbody = document.getElementById("tariffLinesBody");
+    tbody.innerHTML = editingTariffLines.map((r, idx) => `
+      <tr>
+        <td><input type="text" data-idx="${idx}" data-field="Codice" value="${esc(r.Codice)}" /></td>
+        <td style="min-width:220px;"><input type="text" data-idx="${idx}" data-field="Descrizione" value="${esc(r.Descrizione)}" /></td>
+        <td><input type="number" step="0.01" data-idx="${idx}" data-field="OrdinariaBreve" value="${r.OrdinariaBreve}" /></td>
+        <td><input type="number" step="0.01" data-idx="${idx}" data-field="OrdinariaGiorno" value="${r.OrdinariaGiorno}" /></td>
+        <td><input type="number" step="0.01" data-idx="${idx}" data-field="AgevolataBreve" value="${r.AgevolataBreve}" /></td>
+        <td><input type="number" step="0.01" data-idx="${idx}" data-field="AgevolataGiorno" value="${r.AgevolataGiorno}" /></td>
+        <td><input type="number" data-idx="${idx}" data-field="PrimiGiorniOrdinaria" value="${r.PrimiGiorniOrdinaria || 0}" title="Primi giorni scaglione" /></td>
+        <td><input type="number" step="0.01" data-idx="${idx}" data-field="GiorniSuccessiviOrdinaria" value="${r.GiorniSuccessiviOrdinaria || 0}" title="Tariffa gg successivi" /></td>
+        <td>
+          <select data-idx="${idx}" data-field="Unita" style="padding:5px; font-size:11.5px;">
+            ${["fascia durata", "scaglioni giorni", "servizio", "cauzione", "coppia utilizzi", "giorno riscaldamento"]
+              .map(u => `<option value="${u}" ${r.Unita === u ? "selected" : ""}>${u}</option>`).join("")}
+          </select>
+        </td>
+        <td><button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.removeTariffLine(${idx})">✕</button></td>
+      </tr>
+    `).join("");
+
+    tbody.querySelectorAll("input, select").forEach(el => {
+      el.addEventListener("change", e => {
+        const i = Number(e.target.dataset.idx);
+        const f = e.target.dataset.field;
+        editingTariffLines[i][f] = e.target.type === "number" ? Number(e.target.value) : e.target.value;
+      });
+    });
+  }
+
+  function saveTariffPlan() {
+    const id = Number(document.getElementById("t_id").value) || 0;
+    const plan = {
+      ID: id || nextId(state.db.Tariffari, "ID"),
+      _version: 1,
+      Struttura: document.getElementById("t_Struttura").value,
+      Anno: Number(document.getElementById("t_Anno").value),
+      ValidaDal: document.getElementById("t_ValidaDal").value,
+      ValidaAl: document.getElementById("t_ValidaAl").value,
+      Criterio: document.getElementById("t_Criterio").value,
+      Delibera: document.getElementById("t_Delibera").value.trim(),
+      Note: document.getElementById("t_Note").value.trim(),
+      Righe: editingTariffLines
+    };
+    if (!plan.Delibera) return alert("Indica gli estremi della Delibera della Giunta Comunale.");
+    if (!plan.Righe.length) return alert("Inserisci almeno una voce tariffaria.");
+
+    const idx = state.db.Tariffari.findIndex(x => Number(x.ID) === id && id > 0);
+    if (idx >= 0) state.db.Tariffari[idx] = plan;
+    else state.db.Tariffari.push(plan);
+
+    saveDatabase("Tariffari");
+    document.getElementById("tariffModal").classList.add("hidden");
+    renderCurrentView();
+    toast(`Tariffario ${plan.Struttura} ${plan.Anno} salvato.`);
+  }
+
+  function cloneTariffNextYear(tariffId) {
+    const src = state.db.Tariffari.find(p => Number(p.ID) === Number(tariffId));
+    if (!src) return;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.ID = nextId(state.db.Tariffari, "ID");
+    copy.Anno = Number(src.Anno) + 1;
+    copy.ValidaDal = `${copy.Anno}-01-01`;
+    copy.ValidaAl = `${copy.Anno}-12-31`;
+    copy.Delibera = "";
+    state.db.Tariffari.push(copy);
+    saveDatabase("Nuovo anno tariffario");
+    renderCurrentView();
+    openTariffModal(copy.ID);
+    toast(`Creata bozza tariffario ${copy.Struttura} ${copy.Anno}. Inserisci la nuova Delibera G.C.`);
+  }
+
+  // --- EXPORT / MERGE JSON & CSV ---
+  function exportFullJson() {
+    const blob = new Blob([JSON.stringify(state.db, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `SpaziComune-Archivio-${stamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("Archivio JSON esportato.");
+  }
+
+  function triggerJsonImport(mergeMode = true) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const incoming = JSON.parse(ev.target.result);
+          if (!incoming.Prenotazioni || !incoming.Tariffari) {
+            throw new Error("Il file selezionato non è un archivio Spazi Comune valido.");
+          }
+          if (!mergeMode) {
+            state.db = incoming;
+          } else {
+            // Merge intelligente per chiave primaria (ID / IDANAG) mantenendo _version più alta
+            ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA", "Associazioni", "Tariffari"].forEach(tbl => {
+              const map = new Map((state.db[tbl] || []).map(item => [Number(item.ID), item]));
+              (incoming[tbl] || []).forEach(inc => {
+                const id = Number(inc.ID);
+                const cur = map.get(id);
+                if (!cur || (Number(inc._version) || 1) >= (Number(cur._version) || 1)) {
+                  map.set(id, inc);
+                }
+              });
+              state.db[tbl] = Array.from(map.values());
+            });
+            const pMap = new Map((state.db.Anagrafica || []).map(item => [Number(item.IDANAG), item]));
+            (incoming.Anagrafica || []).forEach(inc => pMap.set(Number(inc.IDANAG), inc));
+            state.db.Anagrafica = Array.from(pMap.values());
+          }
+          saveDatabase("Sincronizzato");
+          renderCurrentView();
+          toast("Archivio unito e aggiornato con successo!");
+        } catch (err) {
+          alert("Errore durante l'importazione: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  }
+
+  function exportCsvReport() {
+    const headers = ["Struttura", "Numero", "Anno", "DataAutorizzazione", "Richiedente", "Associazione", "Evento", "Dal", "Al", "Calcolato", "DaPagare", "Gratuito", "Pagato", "Annullato"];
+    const rows = ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].flatMap(t =>
+      (state.db[t] || []).filter(r => !r._deleted).map(r => [
+        FACILITIES[t].shortName,
+        r.NUMAUTORIZZAZIONE || "",
+        r.ANNOAUTORIZZAZIONE || "",
+        r.DATAAUTORIZZAZIONE || "",
+        r.RICHIEDENTE || "",
+        r.ASSOCIAZIONE || "",
+        r.RICHIESTA || "",
+        r.DAL || "",
+        r.AL || "",
+        r.COSTOCALCOLATO || 0,
+        r.DAPAGARE || 0,
+        r.GRATUITO ? "SI" : "NO",
+        r.PAGATO ? "SI" : "NO",
+        r.ANNULLATO ? "SI" : "NO"
+      ])
+    );
+    const csv = [headers, ...rows].map(line => line.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Registro-Autorizzazioni-Sale-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("File CSV scaricato.");
+  }
+
+
+  // --- GESTIONE CARTELLA PREDEFINITA E FILE UNICO CONDIVISO (IndexedDB + File System Access API) ---
+  const FS_DB_NAME = "spazi_comune_fs_handles_v1";
+  const FS_STORE_NAME = "handles";
+  const SETTINGS_KEY = "spazi_comune_settings_v1";
+
+  let fsState = {
+    dirHandle: null,
+    fileHandle: null,
+    linkedLabel: "",
+    hasUnsavedChanges: false
+  };
+
+  function getArchiveSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          fileName: (parsed.fileName || "archivio-spazi.json").trim() || "archivio-spazi.json",
+          folderHint: parsed.folderHint || ""
+        };
+      }
+    } catch {}
+    return { fileName: "archivio-spazi.json", folderHint: "" };
+  }
+
+  function saveArchiveSettings(settings) {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+
+  function openHandleStore() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return resolve(null);
+      const req = indexedDB.open(FS_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(FS_STORE_NAME)) {
+          db.createObjectStore(FS_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  async function idbSetHandle(key, handle) {
+    const db = await openHandleStore();
+    if (!db) return;
+    return new Promise(resolve => {
+      const tx = db.transaction(FS_STORE_NAME, "readwrite");
+      tx.objectStore(FS_STORE_NAME).put(handle, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  }
+
+  async function idbGetHandle(key) {
+    const db = await openHandleStore();
+    if (!db) return null;
+    return new Promise(resolve => {
+      const tx = db.transaction(FS_STORE_NAME, "readonly");
+      const req = tx.objectStore(FS_STORE_NAME).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  }
+
+  async function verifyPermission(handle, readWrite = true) {
+    if (!handle) return false;
+    const opts = { mode: readWrite ? "readwrite" : "read" };
+    if ((await handle.queryPermission(opts)) === "granted") return true;
+    if ((await handle.requestPermission(opts)) === "granted") return true;
+    return false;
+  }
+
+  function updateArchiveBanner() {
+    const banner = document.getElementById("archiveSyncBanner");
+    const titleEl = document.getElementById("archiveBannerTitle");
+    const subEl = document.getElementById("archiveBannerSub");
+    const dirtyBadge = document.getElementById("unsavedDirtyBadge");
+    if (!banner || !titleEl || !subEl) return;
+
+    const settings = getArchiveSettings();
+    const isLinked = Boolean(fsState.fileHandle || fsState.dirHandle);
+
+    banner.classList.toggle("is-linked", isLinked && !fsState.hasUnsavedChanges);
+    banner.classList.toggle("is-dirty", fsState.hasUnsavedChanges);
+    if (dirtyBadge) dirtyBadge.classList.toggle("hidden", !fsState.hasUnsavedChanges);
+
+    if (fsState.dirHandle) {
+      titleEl.textContent = `Cartella collegata: ${fsState.dirHandle.name} (${settings.fileName})`;
+      subEl.textContent = fsState.hasUnsavedChanges
+        ? `Hai apportato modifiche: premi "Salva e Chiudi" per aggiornarle in ${fsState.dirHandle.name}/${settings.fileName}.`
+        : `Archivio sincronizzato con la cartella "${fsState.dirHandle.name}".`;
+    } else if (fsState.fileHandle) {
+      titleEl.textContent = `File condiviso collegato: ${fsState.fileHandle.name}`;
+      subEl.textContent = fsState.hasUnsavedChanges
+        ? `Hai apportato modifiche: premi "Salva e Chiudi" per sovrascrivere ${fsState.fileHandle.name}.`
+        : `Archivio pronto. Ogni modifica verrà salvata direttamente su ${fsState.fileHandle.name}.`;
+    } else {
+      titleEl.textContent = `Archivio condiviso (${settings.fileName}) non ancora aperto in questa sessione`;
+      subEl.textContent = `Premi "Apri Archivio" per caricare e collegare ${settings.fileName} (oppure configura la cartella predefinita in Impostazioni).`;
+    }
+  }
+
+  function mergeIncomingArchive(incoming) {
+    if (!incoming || !incoming.Prenotazioni || !incoming.Tariffari) {
+      throw new Error("Il file selezionato non è un archivio Spazi Comune valido.");
+    }
+    ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA", "Associazioni", "Tariffari"].forEach(tbl => {
+      const map = new Map((state.db[tbl] || []).map(item => [Number(item.ID), item]));
+      (incoming[tbl] || []).forEach(inc => {
+        const id = Number(inc.ID);
+        const cur = map.get(id);
+        if (!cur || (Number(inc._version) || 1) >= (Number(cur._version) || 1)) {
+          map.set(id, inc);
+        }
+      });
+      state.db[tbl] = Array.from(map.values());
+    });
+    const pMap = new Map((state.db.Anagrafica || []).map(item => [Number(item.IDANAG), item]));
+    (incoming.Anagrafica || []).forEach(inc => pMap.set(Number(inc.IDANAG), inc));
+    state.db.Anagrafica = Array.from(pMap.values());
+  }
+
+  async function selectDefaultArchiveFolder() {
+    if (!window.showDirectoryPicker) {
+      alert("Il browser in uso non supporta la selezione diretta della cartella. Usa Chrome o Edge su PC, oppure usa 'Apri Archivio'.");
+      return;
+    }
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+      fsState.dirHandle = dirHandle;
+      fsState.fileHandle = null;
+      await idbSetHandle("defaultDirHandle", dirHandle);
+      await idbSetHandle("defaultFileHandle", null);
+
+      const settings = getArchiveSettings();
+      settings.folderHint = dirHandle.name;
+      saveArchiveSettings(settings);
+
+      // Se il file archivio-spazi.json esiste già nella cartella, lo carica e lo unisce automaticamente
+      try {
+        const fh = await dirHandle.getFileHandle(settings.fileName, { create: false });
+        const file = await fh.getFile();
+        const text = await file.text();
+        if (text.trim()) {
+          mergeIncomingArchive(JSON.parse(text));
+          saveDatabase("Allineato da cartella", false);
+          toast(`Cartella "${dirHandle.name}" collegata e archivio "${settings.fileName}" caricato!`);
+        }
+      } catch {
+        toast(`Cartella "${dirHandle.name}" impostata. Il file "${settings.fileName}" verrà creato al primo salvataggio.`);
+      }
+
+      updateArchiveBanner();
+      renderCurrentView();
+    } catch (err) {
+      if (!err || err.name !== "AbortError") {
+        alert("Impossibile collegare la cartella: " + (err?.message || err));
+      }
+    }
+  }
+
+  async function openSharedArchiveFlow() {
+    const settings = getArchiveSettings();
+    try {
+      // 1. Se c'è una cartella predefinita già salvata, prova a leggere direttamente da lì
+      if (fsState.dirHandle) {
+        const ok = await verifyPermission(fsState.dirHandle, true);
+        if (ok) {
+          try {
+            const fh = await fsState.dirHandle.getFileHandle(settings.fileName, { create: false });
+            const file = await fh.getFile();
+            const text = await file.text();
+            if (text.trim()) {
+              mergeIncomingArchive(JSON.parse(text));
+              saveDatabase("Archivio aggiornato", false);
+              fsState.hasUnsavedChanges = false;
+              updateArchiveBanner();
+              renderCurrentView();
+              toast(`Archivio "${settings.fileName}" caricato dalla cartella "${fsState.dirHandle.name}"!`);
+              return;
+            }
+          } catch {
+            // Se non esiste ancora nella cartella, avvisa
+            toast(`File "${settings.fileName}" non ancora presente in "${fsState.dirHandle.name}". Verrà creato al salvataggio.`);
+            updateArchiveBanner();
+            return;
+          }
+        }
+      }
+
+      // 2. Se c'è un fileHandle già memorizzato, chiedi permesso e ricaricalo
+      if (fsState.fileHandle) {
+        const ok = await verifyPermission(fsState.fileHandle, true);
+        if (ok) {
+          const file = await fsState.fileHandle.getFile();
+          const text = await file.text();
+          if (text.trim()) {
+            mergeIncomingArchive(JSON.parse(text));
+            saveDatabase("Archivio aggiornato", false);
+            fsState.hasUnsavedChanges = false;
+            updateArchiveBanner();
+            renderCurrentView();
+            toast(`Archivio "${fsState.fileHandle.name}" ricaricato e allineato!`);
+            return;
+          }
+        }
+      }
+
+      // 3. Altrimenti apri il selettore file standard (File System Access API o fallback <input type="file">)
+      if (typeof window.showOpenFilePicker === "function") {
+        const [fh] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: "Archivio JSON Spazi Comune",
+            accept: { "application/json": [".json"] }
+          }]
+        });
+        fsState.fileHandle = fh;
+        await idbSetHandle("defaultFileHandle", fh);
+        const file = await fh.getFile();
+        const text = await file.text();
+        if (text.trim()) {
+          mergeIncomingArchive(JSON.parse(text));
+        }
+        saveDatabase("Archivio collegato", false);
+        fsState.hasUnsavedChanges = false;
+        updateArchiveBanner();
+        renderCurrentView();
+        toast(`Archivio "${fh.name}" aperto e allineato!`);
+      } else {
+        triggerJsonImport(true);
+      }
+    } catch (err) {
+      if (!err || err.name !== "AbortError") {
+        triggerJsonImport(true);
+      }
+    }
+  }
+
+  async function saveAndCloseSharedArchive() {
+    saveDatabase("Salvataggio archivio", false);
+    const settings = getArchiveSettings();
+    const jsonPayload = JSON.stringify(state.db, null, 2);
+
+    try {
+      // 1. Se è configurata una cartella predefinita, scrivi direttamente `archivio-spazi.json` lì dentro
+      if (fsState.dirHandle) {
+        const ok = await verifyPermission(fsState.dirHandle, true);
+        if (ok) {
+          const fh = await fsState.dirHandle.getFileHandle(settings.fileName, { create: true });
+          const writable = await fh.createWritable();
+          await writable.write(jsonPayload);
+          await writable.close();
+          fsState.hasUnsavedChanges = false;
+          updateArchiveBanner();
+          toast(`Salvato direttamente in "${fsState.dirHandle.name}/${settings.fileName}". Ora puoi chiudere la pagina.`);
+          return;
+        }
+      }
+
+      // 2. Se c'è un file condiviso collegato in questa sessione, sovrascrivilo direttamente
+      if (fsState.fileHandle) {
+        const ok = await verifyPermission(fsState.fileHandle, true);
+        if (ok) {
+          const writable = await fsState.fileHandle.createWritable();
+          await writable.write(jsonPayload);
+          await writable.close();
+          fsState.hasUnsavedChanges = false;
+          updateArchiveBanner();
+          toast(`Salvato direttamente su "${fsState.fileHandle.name}". Ora puoi chiudere la pagina.`);
+          return;
+        }
+      }
+
+      // 3. Prima volta senza cartella/file collegato: chiedi dove salvare `archivio-spazi.json` e ricordalo
+      if (typeof window.showSaveFilePicker === "function") {
+        const fh = await window.showSaveFilePicker({
+          suggestedName: settings.fileName,
+          types: [{
+            description: "Archivio JSON Spazi Comune",
+            accept: { "application/json": [".json"] }
+          }]
+        });
+        fsState.fileHandle = fh;
+        await idbSetHandle("defaultFileHandle", fh);
+        const writable = await fh.createWritable();
+        await writable.write(jsonPayload);
+        await writable.close();
+        fsState.hasUnsavedChanges = false;
+        updateArchiveBanner();
+        toast(`Archivio salvato in "${fh.name}" e collegato per i prossimi salvataggi.`);
+        return;
+      }
+
+      // 4. Fallback per browser che non supportano File System Access API
+      const blob = new Blob([jsonPayload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = settings.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      fsState.hasUnsavedChanges = false;
+      updateArchiveBanner();
+      toast(`File "${settings.fileName}" scaricato.`);
+    } catch (err) {
+      if (!err || err.name !== "AbortError") {
+        const blob = new Blob([jsonPayload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = settings.fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+        fsState.hasUnsavedChanges = false;
+        updateArchiveBanner();
+        toast(`File "${settings.fileName}" esportato.`);
+      }
+    }
+  }
+
+  // --- EVENT LISTENERS GLOBALI ---
+  function bindEvents() {
+    const bindClick = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("click", fn);
+    };
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.addEventListener("click", () => setView(btn.dataset.view));
+    });
+    bindClick("mobileMenuBtn", () => {
+      document.getElementById("sidebar").classList.toggle("open");
+    });
+
+    const opInput = document.getElementById("operatorName");
+    opInput.value = localStorage.getItem(OPERATOR_KEY) || "";
+    opInput.addEventListener("change", () => localStorage.setItem(OPERATOR_KEY, opInput.value.trim()));
+
+    bindClick("btnNewMain", () => {
+      const mapViewToTable = { forum: "Prenotazioni", casa: "Prenotazioni_CASA", sala: "Prenotazioni_SALA" };
+      openPracticeModal(mapViewToTable[state.currentView] || "Prenotazioni", null);
+    });
+    const btnOpenArch = document.getElementById("btnOpenSharedArchive");
+    if (btnOpenArch) btnOpenArch.addEventListener("click", openSharedArchiveFlow);
+    const btnBannerOpen = document.getElementById("btnBannerOpenArchive");
+    if (btnBannerOpen) btnBannerOpen.addEventListener("click", openSharedArchiveFlow);
+
+    const btnSaveArch = document.getElementById("btnSaveAndCloseArchive");
+    if (btnSaveArch) btnSaveArch.addEventListener("click", saveAndCloseSharedArchive);
+    const btnBannerSave = document.getElementById("btnBannerSaveArchive");
+    if (btnBannerSave) btnBannerSave.addEventListener("click", saveAndCloseSharedArchive);
+
+    // Tabs modale pratica
+    document.querySelectorAll("#practiceTabs .tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#practiceTabs .tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("#practiceForm .tab-pane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    document.getElementById("f_is_privato").addEventListener("change", () => toggleSubjectTypeUI(true));
+    document.getElementById("f_is_associazione").addEventListener("change", () => toggleSubjectTypeUI(false));
+
+    document.getElementById("f_STRUTTURA_SELECT").addEventListener("change", e => {
+      const tbl = e.target.value;
+      updateFacilitySpecificFields(tbl);
+      populateTariffCategoryDropdown(tbl, readPracticeForm().row);
+    });
+
+    // Autocompilazione da anagrafiche
+    document.getElementById("f_pick_person").addEventListener("change", e => {
+      const p = state.db.Anagrafica.find(x => String(x.IDANAG) === e.target.value);
+      if (!p) return;
+      document.getElementById("f_RICHIEDENTE").value = p.COGNOME || "";
+      document.getElementById("f_CFRICHIEDENTE").value = p.CFPERSONA || "";
+      document.getElementById("f_INDIRIZZOPERSONA").value = p.INDIRIZZOPERSONA || "";
+      document.getElementById("f_RESIDENZA").value = p.CITTAPERSONA || "";
+      document.getElementById("f_CELLULARE").value = p.CELLULARE || "";
+      document.getElementById("f_MAILPRIVATO").value = p.MAILPRIVATO || "";
+      document.getElementById("f_LOCALE").checked =
+        String(p.CITTAPERSONA || "").trim().toUpperCase() === "SAN MARTINO DI VENEZZE";
+    });
+
+    document.getElementById("f_pick_assoc").addEventListener("change", e => {
+      const a = state.db.Associazioni.find(x => String(x.ID) === e.target.value);
+      if (!a) return;
+      document.getElementById("f_ASSOCIAZIONE").value = a.DENOMINAZIONE || "";
+      document.getElementById("f_QUALITA").value = a.QUALITA || "Presidente";
+      document.getElementById("f_INDIRIZZOASSOCIAZIONE").value = a.INDIRIZZOASSOCIAZIONE || "";
+      document.getElementById("f_SEDE").value = a.CITTAASSOCIAZIONE || "";
+      document.getElementById("f_MAIL_ASSOC").value = a.MAIL || "";
+      document.getElementById("f_CF").value = a.CF || "";
+      document.getElementById("f_PIVA").value = a.PIVA || "";
+      document.getElementById("f_TELEFONO_ASSOC").value = a.TELEFONO || "";
+      document.getElementById("f_RICHIEDENTE").value = a.COGNOME || "";
+      document.getElementById("f_CFRICHIEDENTE").value = a.CFPERSONA || "";
+      document.getElementById("f_LOCALE").checked =
+        String(a.CITTAASSOCIAZIONE || "").trim().toUpperCase() === "SAN MARTINO DI VENEZZE";
+    });
+
+    // Salvataggio rapido in anagrafica dal form
+    bindClick("btnSavePersonToRegistry", () => {
+      const name = document.getElementById("f_RICHIEDENTE").value.trim();
+      if (!name) return alert("Inserisci prima Cognome e Nome.");
+      state.db.Anagrafica.push({
+        IDANAG: nextId(state.db.Anagrafica, "IDANAG"),
+        COGNOME: name,
+        CFPERSONA: document.getElementById("f_CFRICHIEDENTE").value.trim().toUpperCase(),
+        INDIRIZZOPERSONA: document.getElementById("f_INDIRIZZOPERSONA").value.trim(),
+        CITTAPERSONA: document.getElementById("f_RESIDENZA").value.trim(),
+        CELLULARE: document.getElementById("f_CELLULARE").value.trim(),
+        MAILPRIVATO: document.getElementById("f_MAILPRIVATO").value.trim()
+      });
+      saveDatabase("Persona salvata");
+      toast("Persona aggiunta in Anagrafica.");
+    });
+
+    bindClick("btnSaveAssocToRegistry", () => {
+      const denom = document.getElementById("f_ASSOCIAZIONE").value.trim();
+      if (!denom) return alert("Inserisci prima la denominazione dell'associazione.");
+      state.db.Associazioni.push({
+        ID: nextId(state.db.Associazioni, "ID"),
+        DENOMINAZIONE: denom,
+        QUALITA: document.getElementById("f_QUALITA").value.trim(),
+        INDIRIZZOASSOCIAZIONE: document.getElementById("f_INDIRIZZOASSOCIAZIONE").value.trim(),
+        CITTAASSOCIAZIONE: document.getElementById("f_SEDE").value.trim(),
+        MAIL: document.getElementById("f_MAIL_ASSOC").value.trim(),
+        CF: document.getElementById("f_CF").value.trim().toUpperCase(),
+        PIVA: document.getElementById("f_PIVA").value.trim(),
+        TELEFONO: document.getElementById("f_TELEFONO_ASSOC").value.trim(),
+        COGNOME: document.getElementById("f_RICHIEDENTE").value.trim(),
+        CFPERSONA: document.getElementById("f_CFRICHIEDENTE").value.trim().toUpperCase()
+      });
+      saveDatabase("Associazione salvata");
+      toast("Associazione aggiunta in Anagrafica.");
+    });
+
+    // Calcolo automatico giorni dalle date DAL - AL
+    const recalcDays = () => {
+      const d1 = document.getElementById("f_DAL").value;
+      const d2 = document.getElementById("f_AL").value;
+      if (d1 && d2 && d2 >= d1) {
+        const diff = Math.round((new Date(d2) - new Date(d1)) / 86400000) + 1;
+        document.getElementById("f_GIORNI").value = diff;
+      }
+    };
+    document.getElementById("f_DAL").addEventListener("change", recalcDays);
+    document.getElementById("f_AL").addEventListener("change", recalcDays);
+
+    // Ricalcolo importi live
+    bindClick("btnRecalcTariff", calculateTariffIntoForm);
+    ["f_COSTOSALA", "f_COSTOPULIZIA", "f_COSTOCUCINA", "f_COSTOPULIZIACUCINA", "f_COSTOAUDIO", "f_COSTOCAUZIONE", "f_GRATUITO", "f_RETTIFICAGIUNTA", "f_IMPORTODELIBERATO", "f_ANNULLATO"]
+      .forEach(id => document.getElementById(id).addEventListener("input", refreshTotalsDisplay));
+
+    bindClick("closePracticeModal", () => document.getElementById("practiceModal").classList.add("hidden"));
+    bindClick("btnCancelPractice", () => document.getElementById("practiceModal").classList.add("hidden"));
+    bindClick("btnSaveDraft", () => savePractice(false));
+    bindClick("btnSaveAndIssue", () => savePractice(true));
+
+    bindClick("btnPrintAuthFromModal", () => {
+      const { tableName, row } = readPracticeForm();
+      if (row.ID) printAuthorization(tableName, row.ID);
+    });
+
+
+    // Modale tariffari
+    bindClick("closeTariffModal", () => document.getElementById("tariffModal").classList.add("hidden"));
+    bindClick("btnCancelTariff", () => document.getElementById("tariffModal").classList.add("hidden"));
+    bindClick("btnSaveTariff", saveTariffPlan);
+    bindClick("btnAddTariffRow", () => {
+      editingTariffLines.push({
+        Codice: "VOCE_" + (editingTariffLines.length + 1),
+        Descrizione: "Nuova voce tariffaria",
+        OrdinariaBreve: 0, OrdinariaGiorno: 0, AgevolataBreve: 0, AgevolataGiorno: 0,
+        PrimiGiorniOrdinaria: 0, GiorniSuccessiviOrdinaria: 0, PrimiGiorniAgevolata: 0, GiorniSuccessiviAgevolata: 0,
+        MassimoGiorni: 0, Unita: "fascia durata", Note: ""
+      });
+      renderTariffLinesTable();
+    });
+
+
+    // Modale Anagrafica Form & Dettaglio
+    bindClick("closeRegistryFormModal", () => document.getElementById("registryFormModal").classList.add("hidden"));
+    bindClick("btnCancelRegistryForm", () => document.getElementById("registryFormModal").classList.add("hidden"));
+    bindClick("btnSaveRegistryForm", saveRegistryFormModal);
+
+    bindClick("closeRegistryDetailModal", () => document.getElementById("registryDetailModal").classList.add("hidden"));
+    bindClick("btnCloseRegDetailFooter", () => document.getElementById("registryDetailModal").classList.add("hidden"));
+    bindClick("btnEditRegistryFromDetail", () => {
+      if (!activeDetailContext.tableName || activeDetailContext.id == null) return;
+      document.getElementById("registryDetailModal").classList.add("hidden");
+      openRegistryFormModal(activeDetailContext.tableName, activeDetailContext.id);
+    });
+    bindClick("btnNewAuthFromDetail", () => {
+      if (!activeDetailContext.tableName || activeDetailContext.id == null) return;
+      startNewAuthorizationFromSubject(activeDetailContext.tableName, activeDetailContext.id);
+    });
+
+    const attInput = document.getElementById("f_attachments_input");
+    if (attInput) {
+      attInput.addEventListener("change", e => {
+        handleAttachmentsUpload(e.target.files);
+        e.target.value = "";
+      });
+    }
+
+
+
+    const btnOpenPriv = document.getElementById("btnOpenPagoPaPrivacy");
+    if (btnOpenPriv) btnOpenPriv.addEventListener("click", () => window.open(PAGOPA_PRIVACY_URL, "_blank", "noopener"));
+
+    const btnPrepData = document.getElementById("btnPreparePagoPaData");
+    if (btnPrepData) btnPrepData.addEventListener("click", preparePagoPaDataOnly);
+
+    const btnOpenForm = document.getElementById("btnOpenPagoPaForm");
+    if (btnOpenForm) btnOpenForm.addEventListener("click", () => window.open(PAGOPA_FORM_URL, "_blank", "noopener"));
+
+    const btnCopyBmUrl = document.getElementById("btnCopyUniversalBookmarklet");
+    if (btnCopyBmUrl) {
+      btnCopyBmUrl.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(UNIVERSAL_PAGOPA_BOOKMARKLET);
+          toast("URL del preferito fisso copiato! Creane uno nella barra dei preferiti e incolla come URL.");
+        } catch {
+          prompt("Copia questo URL e incollalo come indirizzo del preferito nella barra:", UNIVERSAL_PAGOPA_BOOKMARKLET);
+        }
+      });
+    }
+
+
+    bindClick("viewContainer", ev => {
+      const calBtn = ev.target.closest("button[data-cal-table]");
+      if (calBtn) {
+        openCalendarBookingDetail(calBtn.dataset.calTable, Number(calBtn.dataset.calId));
+      }
+    });
+
+    const closeCalModal = () => document.getElementById("calendarBookingModal").classList.add("hidden");
+    const btnCloseCal1 = document.getElementById("closeCalendarBookingModal");
+    const btnCloseCal2 = document.getElementById("btnCloseCalModalFooter");
+    if (btnCloseCal1) btnCloseCal1.addEventListener("click", closeCalModal);
+    if (btnCloseCal2) btnCloseCal2.addEventListener("click", closeCalModal);
+
+    const btnCalEdit = document.getElementById("btnCalEditPractice");
+    if (btnCalEdit) {
+      btnCalEdit.addEventListener("click", () => {
+        if (!activeCalendarPractice) return;
+        closeCalModal();
+        openPracticeModal(activeCalendarPractice.table, activeCalendarPractice.id);
+      });
+    }
+
+    const btnCalPrint = document.getElementById("btnCalPrintAuth");
+    if (btnCalPrint) {
+      btnCalPrint.addEventListener("click", () => {
+        if (!activeCalendarPractice) return;
+        closeCalModal();
+        printAuthorization(activeCalendarPractice.table, activeCalendarPractice.id);
+      });
+    }
+
+
+    const btnClosePay1 = document.getElementById("closePaymentReminderModal");
+    const btnClosePay2 = document.getElementById("btnCancelPaymentModal");
+    const closePayModal = () => document.getElementById("paymentReminderModal").classList.add("hidden");
+    if (btnClosePay1) btnClosePay1.addEventListener("click", closePayModal);
+    if (btnClosePay2) btnClosePay2.addEventListener("click", closePayModal);
+
+    const btnAddSol = document.getElementById("btnAddReminderRow");
+    if (btnAddSol) {
+      btnAddSol.addEventListener("click", () => {
+        const d = document.getElementById("sol_DATA").value;
+        const prot = document.getElementById("sol_PROT").value.trim();
+        const mod = document.getElementById("sol_MODALITA").value;
+        if (!d) return alert("Inserisci la data del sollecito.");
+        activePaymentContext.reminders.push({ data: d, prot, modalita: mod });
+        document.getElementById("sol_PROT").value = "";
+        renderPaymentRemindersTable();
+      });
+    }
+
+    const btnSavePay = document.getElementById("btnSavePaymentAndReminders");
+    if (btnSavePay) btnSavePay.addEventListener("click", savePaymentAndRemindersModal);
+
+
+    bindClick("viewContainer", ev => {
+      const regBtn = ev.target.closest("button[data-reg-table]");
+      if (regBtn) {
+        openRegistryFormModal(regBtn.dataset.regTable, null);
+      }
+    });
+
+    // Modale stampa
+    bindClick("closePrintModal", () => document.getElementById("printModal").classList.add("hidden"));
+
+    document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
+      backdrop.addEventListener("click", ev => {
+        if (ev.target === backdrop) {
+          backdrop.classList.add("hidden");
+        }
+      });
+    });
+
+    document.addEventListener("keydown", ev => {
+      if (ev.key === "Escape") {
+        document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach(m => m.classList.add("hidden"));
+      }
+    });
+
+  }
+
+
+
+  // --- CHIUSURA CON ESPORTAZIONE AUTOMATICA JSON ---
+  let savedFileHandle = null;
+
+  async function closeAndExportDatabase() {
+    saveDatabase("Chiusura turno");
+    const jsonPayload = JSON.stringify(state.db, null, 2);
+    const stamp = new Date().toISOString().slice(0, 10);
+    const defaultName = `SpaziComune-Archivio-${stamp}.json`;
+
+    try {
+      if (window.showSaveFilePicker) {
+        if (!savedFileHandle) {
+          savedFileHandle = await window.showSaveFilePicker({
+            suggestedName: defaultName,
+            types: [{
+              description: "Archivio JSON Spazi Comune",
+              accept: { "application/json": [".json"] }
+            }]
+          });
+        }
+        const writable = await savedFileHandle.createWritable();
+        await writable.write(jsonPayload);
+        await writable.close();
+        toast("Archivio JSON salvato e aggiornato nella cartella selezionata.");
+      } else {
+        exportFullJson();
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        toast("Salvataggio file annullato dall'operatore.");
+      } else {
+        exportFullJson();
+      }
+    }
+
+    if (confirm("Esportazione JSON completata.\nVuoi azzerare la sessione locale del browser prima di chiudere o lasciare i dati pronti?")) {
+      localStorage.removeItem(STORAGE_KEY);
+      state.db = loadDatabase();
+      updateSidebarBadges();
+      renderCurrentView();
+      toast("Sessione locale ripulita.");
+    }
+  }
+
+  // --- AUTOMAZIONE PAGOPA CITTADINO DIGITALE ---
+  const PAGOPA_PRIVACY_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiPrivacy?idTipoPagamento=2867&avvisoGenerico=False";
+  const PAGOPA_FORM_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiDatiPagamento?idTipoPagamento=2867&avvisoGenerico=False";
+
+  function buildPagoPaPayload() {
+    const { tableName, row } = readPracticeForm();
+    const fac = FACILITIES[tableName] || FACILITIES.Prenotazioni;
+    const isAssoc = !row.PRIVATO && Boolean(row.ASSOCIAZIONE);
+    const intestatario = isAssoc ? row.ASSOCIAZIONE : row.RICHIEDENTE;
+    const cfPiva = isAssoc ? (row.PIVA || row.CF || row.CFRICHIEDENTE || "") : (row.CFRICHIEDENTE || "");
+    const numAtto = Number(row.NUMAUTORIZZAZIONE) > 0
+      ? `Aut. n. ${row.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${row.ANNOAUTORIZZAZIONE} del ${fmtDateIt(row.DATAAUTORIZZAZIONE)}`
+      : `Domanda del ${fmtDateIt(row.DATADOMANDA)}${row.PROTDOMANDA ? " Prot. " + row.PROTDOMANDA : ""}`;
+    const causale = `${fac.causalePagoPA} ${numAtto} - ${intestatario || ""}${row.RICHIESTA ? " (" + row.RICHIESTA + ")" : ""}`.trim();
+    const importoNum = Number(row.DAPAGARE || 0);
+
+    return {
+      urlPrivacy: PAGOPA_PRIVACY_URL,
+      urlForm: PAGOPA_FORM_URL,
+      struttura: fac.name,
+      intestatario: intestatario || "",
+      referente: row.RICHIEDENTE || "",
+      cfPiva: cfPiva || "",
+      email: (isAssoc ? row.MAIL_ASSOC : row.MAILPRIVATO) || "",
+      telefono: (isAssoc ? row.TELEFONO_ASSOC : row.CELLULARE) || "",
+      indirizzo: (isAssoc ? row.INDIRIZZOASSOCIAZIONE : row.INDIRIZZOPERSONA) || "",
+      comune: (isAssoc ? row.SEDE : row.RESIDENZA) || "",
+      importo: importoNum.toFixed(2),
+      importoIt: importoNum.toFixed(2).replace(".", ","),
+      causale
+    };
+  }
+
+  const UNIVERSAL_PAGOPA_BOOKMARKLET = (() => {
+    const code = `(()=>{navigator.clipboard.readText().then(txt=>{let p;try{p=JSON.parse(txt);}catch(e){alert("Negli appunti non ci sono dati PagoPA validi. Torna su SPAZI COMUNE e premi 'Prepara Dati e Apri PagoPA'.");return;}if(!p||p._app!=="SPAZI_COMUNE_PAGOPA"){alert("Dati non riconosciuti. Premi prima 'Prepara Dati e Apri PagoPA' su SPAZI COMUNE.");return;}const d=p.data;const chk=document.getElementById("dato_pagamento_chkCFItaliano_14380");if(chk&&!chk.checked&&d.cfPiva){chk.checked=true;chk.dispatchEvent(new Event("change",{bubbles:true}));}const setF=(sel,v)=>{const el=document.querySelector(sel);if(!el||!v)return false;el.focus();el.value=v;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));return true;};let n=0;if(setF('input[name="dato_pagamento_14380"]',d.cfPiva))n++;if(setF('#dato_pagamento_14381',d.ragioneSociale))n++;if(setF('input[name="dato_pagamento_14383"]',d.email))n++;if(setF('#dato_pagamento_14384',d.causale))n++;if(setF('#dato_pagamento_14382',d.importo))n++;alert("SPAZI COMUNE: compilati "+n+" campi su 5. Verifica i dati e premi 'Salva i dati'.");}).catch(()=>alert("Consenti al browser la lettura degli appunti (Incolla) quando richiesto."));})()`;
+    return "javascript:" + encodeURIComponent(code);
+  })();
+
+  function buildPagoPaClipboardEnvelope() {
+    const p = buildPagoPaPayload();
+    return JSON.stringify({
+      _app: "SPAZI_COMUNE_PAGOPA",
+      version: "0.6B",
+      createdAt: new Date().toISOString(),
+      data: {
+        cfPiva: String(p.cfPiva || "").trim(),
+        ragioneSociale: String(p.intestatario || "").slice(0, 50),
+        email: String(p.email || "").slice(0, 255),
+        causale: String(p.causale || "").slice(0, 255),
+        importo: String(p.importo || "0.00")
+      }
+    });
+  }
+
+  async function preparePagoPaDataOnly() {
+    const envelope = buildPagoPaClipboardEnvelope();
+    try {
+      await navigator.clipboard.writeText(envelope);
+      toast("Dati PagoPA preparati e copiati negli appunti!");
+    } catch {
+      prompt("Copia questo testo negli appunti (Ctrl+C):", envelope);
+    }
+  }
+
+  async function prepareAndOpenPagoPa() {
+    const envelope = buildPagoPaClipboardEnvelope();
+    try {
+      await navigator.clipboard.writeText(envelope);
+      toast("Dati PagoPA copiati negli appunti! Ora clicca il preferito fisso su Cittadino Digitale.");
+    } catch {
+      prompt("Copia questo testo negli appunti (Ctrl+C), poi apri PagoPA e clicca il preferito fisso:", envelope);
+    }
+    window.open(PAGOPA_FORM_URL, "_blank", "noopener");
+  }
+
+  function refreshPagoPaPreview() {
+    const box = document.getElementById("pagopaSummaryPreview");
+    if (!box) return;
+    const p = buildPagoPaPayload();
+    const bmLink = document.getElementById("btnBookmarkletPagoPa");
+    if (bmLink) {
+      bmLink.href = UNIVERSAL_PAGOPA_BOOKMARKLET;
+    }
+    const copyRow = (label, val, mono = false) => `
+      <div class="kv-item" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="min-width:0;">
+          <span>${esc(label)}</span>
+          <strong class="${mono ? "mono" : ""}">${esc(val || "—")}</strong>
+        </div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="window.SpaziApp.copyPagoPaValue(${JSON.stringify(val || "")}, ${JSON.stringify(label)})">Copia</button>
+      </div>
+    `;
+    box.innerHTML = `
+      <div class="detail-kv-grid">
+        ${copyRow("C. Fiscale/P. IVA (14380)", p.cfPiva, true)}
+        ${copyRow("Ragione Sociale / Nome (14381)", String(p.intestatario || "").slice(0, 50), false)}
+        ${copyRow("Email (14383)", p.email, false)}
+        ${copyRow("Importo € (14382)", p.importo, true)}
+        ${copyRow("Struttura", p.struttura, false)}
+        ${copyRow("Comune", p.comune, false)}
+      </div>
+      <div class="mt-8">
+        ${copyRow("Causale versamento (14384)", String(p.causale || "").slice(0, 255), false)}
+      </div>
+    `;
+  }
+
+  // --- ALLEGATI PRATICA / AUTORIZZAZIONE ---
+  function renderAttachmentsList(list) {
+    const container = document.getElementById("f_attachments_list");
+    if (!container) return;
+    const arr = Array.isArray(list) ? list : [];
+    if (!arr.length) {
+      container.innerHTML = `<div class="text-xs text-muted">Nessun documento allegato.</div>`;
+      return;
+    }
+    container.innerHTML = arr.map((att, idx) => {
+      const kb = Math.max(1, Math.round((att.size || 0) / 1024));
+      return `
+        <div class="attachment-item">
+          <div class="attachment-meta">
+            <span class="attachment-name">${esc(att.name)}</span>
+            <span class="attachment-size">${kb} KB${att.uploadedAt ? " · caricato il " + fmtDateIt(att.uploadedAt) : ""}</span>
+          </div>
+          <div class="attachment-actions">
+            <button type="button" class="btn btn-sm btn-ghost" onclick="window.SpaziApp.openAttachment(${idx})">Apri / Scarica</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="window.SpaziApp.removeAttachment(${idx})">✕</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function handleAttachmentsUpload(files) {
+    if (!files || !files.length || !currentEditingRow) return;
+    const maxBytes = 4 * 1024 * 1024; // 4 MB per singolo file
+    const currentList = Array.isArray(currentEditingRow.data._attachments)
+      ? currentEditingRow.data._attachments.slice()
+      : [];
+
+    Array.from(files).forEach(file => {
+      if (file.size > maxBytes) {
+        alert(`Il file "${file.name}" supera il limite di 4 MB.`);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        currentList.push({
+          name: file.name,
+          type: file.type || "application/octet-stream",
+          size: file.size,
+          uploadedAt: new Date().toISOString().slice(0, 10),
+          dataUrl: ev.target.result
+        });
+        currentEditingRow.data._attachments = currentList;
+        renderAttachmentsList(currentList);
+        toast(`Allegato "${file.name}" aggiunto.`);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // API globale per pulsanti inline nelle tabelle
+  window.SpaziApp = {
+    openPaymentModal,
+    removePaymentReminder: idx => {
+      activePaymentContext.reminders.splice(idx, 1);
+      renderPaymentRemindersTable();
+    },
+    copyPagoPaValue: async (text, label) => {
+      try {
+        await navigator.clipboard.writeText(String(text ?? ""));
+        toast(`${label} copiato negli appunti.`);
+      } catch {
+        prompt(`Copia ${label}:`, String(text ?? ""));
+      }
+    },
+    openAttachment: idx => {
+      const list = currentEditingRow && Array.isArray(currentEditingRow.data._attachments) ? currentEditingRow.data._attachments : [];
+      const att = list[idx];
+      if (!att || !att.dataUrl) return;
+      const win = window.open("", "_blank");
+      if (win) {
+        if (att.type === "application/pdf") {
+          win.document.write(`<iframe src="${att.dataUrl}" style="width:100%;height:100vh;border:none;"></iframe>`);
+        } else {
+          win.document.write(`<img src="${att.dataUrl}" style="max-width:100%;height:auto;" />`);
+        }
+      } else {
+        const a = document.createElement("a");
+        a.href = att.dataUrl;
+        a.download = att.name;
+        a.click();
+      }
+    },
+    removeAttachment: idx => {
+      if (!currentEditingRow || !Array.isArray(currentEditingRow.data._attachments)) return;
+      currentEditingRow.data._attachments.splice(idx, 1);
+      renderAttachmentsList(currentEditingRow.data._attachments);
+      toast("Allegato rimosso.");
+    },
+    openRegistryDetail: openRegistryDetailModal,
+    editPractice: openPracticeModal,
+    deletePractice: (tbl, id) => deletePractice(tbl, id, false),
+    editPracticeFromDetail: (tbl, id) => {
+      document.getElementById("registryDetailModal").classList.add("hidden");
+      openPracticeModal(tbl, id);
+    },
+    deletePracticeFromDetail: (tbl, id) => deletePractice(tbl, id, true),
+    printAuthorization,
+    printReceipt,
+    editTariff: openTariffModal,
+    cloneTariffNextYear,
+    removeTariffLine: idx => {
+      editingTariffLines.splice(idx, 1);
+      renderTariffLinesTable();
+    },
+    deleteRegistry: (tbl, id) => {
+      if (!confirm("Eliminare questa scheda dall'anagrafica?")) return;
+      const key = tbl === "Anagrafica" ? "IDANAG" : "ID";
+      state.db[tbl] = state.db[tbl].filter(x => Number(x[key]) !== Number(id));
+      saveDatabase("Anagrafica");
+      renderCurrentView();
+      toast("Scheda rimossa.");
+    }
+  };
+
+  // Avvio
+  document.addEventListener("DOMContentLoaded", async () => {
+    state.db = loadDatabase();
+    bindEvents();
+    updateSidebarBadges();
+    fsState.dirHandle = await idbGetHandle("defaultDirHandle");
+    fsState.fileHandle = await idbGetHandle("defaultFileHandle");
+    updateArchiveBanner();
+    const topbar = document.querySelector(".main-area .topbar");
+    if (topbar) topbar.className = "topbar theme-" + (state.currentView || "dashboard");
+    renderCurrentView();
+  });
+
+  window.addEventListener("beforeunload", e => {
+    if (fsState.hasUnsavedChanges) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+})();
