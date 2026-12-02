@@ -1572,10 +1572,10 @@
   function renderSettingsView(container) {
     const settings = getArchiveSettings();
     const folderLabel = fsState.dirHandle
-      ? `Cartella attiva: <strong>${esc(fsState.dirHandle.name)}</strong>`
+      ? `Cartella collegata nel browser: <strong>${esc(fsState.dirHandle.name)}</strong>`
       : settings.folderHint
         ? `Ultima cartella selezionata: <strong>${esc(settings.folderHint)}</strong> (clicca "Scegli Cartella" per riattivarla)`
-        : "Nessuna cartella predefinita ancora selezionata";
+        : "Nessuna cartella predefinita ancora selezionata nel browser";
 
     const fileLabel = fsState.fileHandle
       ? `File collegato: <strong>${esc(fsState.fileHandle.name)}</strong>`
@@ -1584,14 +1584,22 @@
     container.innerHTML = `
       <div class="stats-split">
         <div class="panel-card">
-          <h3 class="panel-title">1. Cartella Predefinita di Salvataggio (Consigliato)</h3>
+          <h3 class="panel-title">1. Cartella Predefinita e Percorso Condiviso</h3>
           <p class="text-sm text-muted">
-            Scegli una sola volta la cartella condivisa dell'ufficio (es. cartella su OneDrive/SharePoint o cartella locale condivisa). Da quel momento <strong>Apri Archivio</strong> e <strong>Salva e Chiudi</strong> leggeranno e aggiorneranno direttamente il file unico al suo interno.
+            Inserisci qui il percorso completo della cartella condivisa dell'ufficio (così puoi verificarlo facilmente su entrambi i PC) e collegala tramite il pulsante <strong>Scegli Cartella di Salvataggio</strong>.
           </p>
 
           <div class="fieldset-box" style="background: var(--bg-subtle);">
-            <div class="text-sm" style="margin-bottom:8px;">${folderLabel}</div>
+            <div class="text-sm" style="margin-bottom:6px;">${folderLabel}</div>
             <div class="text-sm" style="margin-bottom:12px;">${fileLabel}</div>
+
+            <div class="field" style="margin-bottom:12px;">
+              <label for="set_archive_folder_path">Percorso cartella condivisa (es. \\\\SERVER\\Condivisa\\Sale o C:\\Users\\...\\OneDrive\\Sale)</label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="text" id="set_archive_folder_path" value="${esc(settings.folderPath)}" placeholder="Incolla qui il percorso di Esplora File per verifica..." style="flex:1; min-width:240px;" />
+                <button type="button" class="btn btn-sm btn-ghost" id="btnCopyFolderPath">Copia Percorso</button>
+              </div>
+            </div>
 
             <div class="grid-2" style="align-items:end;">
               <div class="field">
@@ -1600,7 +1608,7 @@
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary" id="btnChooseDefaultFolder">📁 Scegli Cartella di Salvataggio</button>
-                <button type="button" class="btn btn-ghost" id="btnSaveSettingsName">Salva Nome File</button>
+                <button type="button" class="btn btn-secondary" id="btnSaveSettingsName">✓ Salva Percorso e Nome</button>
               </div>
             </div>
           </div>
@@ -1612,10 +1620,10 @@
         </div>
 
         <div class="panel-card">
-          <h3 class="panel-title">2. Procedura Semplificata per i Colleghi</h3>
+          <h3 class="panel-title">2. Come verificare che i due PC usino la stessa cartella</h3>
           <ol class="text-sm" style="line-height:1.75; color: var(--ink-700); padding-left:18px;">
-            <li><strong>All'inizio del lavoro:</strong> clicca <strong>📂 Apri Archivio</strong> in alto per caricare le ultime autorizzazioni inserite dai colleghi.</li>
-            <li><strong>Durante il lavoro:</strong> inserisci o modifica le autorizzazioni normalmente (l'app salva in automatico nel browser).</li>
+            <li><strong>Controlla il percorso:</strong> verifica che il percorso scritto a sinistra corrisponda esattamente alla cartella aperta su entrambi i computer.</li>
+            <li><strong>All'inizio del lavoro:</strong> clicca <strong>📂 Apri Archivio</strong> in alto per caricare le ultime modifiche salvate dalla collega.</li>
             <li><strong>Quando hai finito:</strong> clicca <strong>💾 Salva e Chiudi</strong> in alto per aggiornare direttamente <code>${esc(settings.fileName)}</code> nella cartella impostata.</li>
           </ol>
 
@@ -1632,14 +1640,26 @@
     `;
 
     bindClick("btnChooseDefaultFolder", selectDefaultArchiveFolder);
+    bindClick("btnCopyFolderPath", async () => {
+      const pVal = document.getElementById("set_archive_folder_path").value.trim();
+      if (!pVal) return toast("Nessun percorso inserito da copiare.");
+      try {
+        await navigator.clipboard.writeText(pVal);
+        toast("Percorso copiato negli appunti.");
+      } catch {
+        prompt("Copia questo percorso:", pVal);
+      }
+    });
     bindClick("btnSaveSettingsName", () => {
       const val = document.getElementById("set_archive_filename").value.trim() || "archivio-spazi.json";
+      const pathVal = document.getElementById("set_archive_folder_path").value.trim();
       const cur = getArchiveSettings();
       cur.fileName = val.endsWith(".json") ? val : `${val}.json`;
+      cur.folderPath = pathVal;
       saveArchiveSettings(cur);
       updateArchiveBanner();
       renderSettingsView(container);
-      toast(`Nome file impostato su "${cur.fileName}".`);
+      toast(`Impostazioni salvate (${cur.fileName}).`);
     });
     bindClick("settingsOpenNowBtn", openSharedArchiveFlow);
     bindClick("settingsSaveNowBtn", saveAndCloseSharedArchive);
@@ -2521,11 +2541,12 @@
         const parsed = JSON.parse(raw);
         return {
           fileName: (parsed.fileName || "archivio-spazi.json").trim() || "archivio-spazi.json",
-          folderHint: parsed.folderHint || ""
+          folderHint: parsed.folderHint || "",
+          folderPath: (parsed.folderPath || "").trim()
         };
       }
     } catch {}
-    return { fileName: "archivio-spazi.json", folderHint: "" };
+    return { fileName: "archivio-spazi.json", folderHint: "", folderPath: "" };
   }
 
   function saveArchiveSettings(settings) {
@@ -2586,24 +2607,25 @@
 
     const settings = getArchiveSettings();
     const isLinked = Boolean(fsState.fileHandle || fsState.dirHandle);
+    const pathInfo = settings.folderPath ? ` · Percorso: ${settings.folderPath}` : "";
 
     banner.classList.toggle("is-linked", isLinked && !fsState.hasUnsavedChanges);
     banner.classList.toggle("is-dirty", fsState.hasUnsavedChanges);
     if (dirtyBadge) dirtyBadge.classList.toggle("hidden", !fsState.hasUnsavedChanges);
 
     if (fsState.dirHandle) {
-      titleEl.textContent = `Cartella collegata: ${fsState.dirHandle.name} (${settings.fileName})`;
+      titleEl.textContent = `Cartella collegata: ${fsState.dirHandle.name} (${settings.fileName})${pathInfo}`;
       subEl.textContent = fsState.hasUnsavedChanges
         ? `Hai apportato modifiche: premi "Salva e Chiudi" per aggiornarle in ${fsState.dirHandle.name}/${settings.fileName}.`
         : `Archivio sincronizzato con la cartella "${fsState.dirHandle.name}".`;
     } else if (fsState.fileHandle) {
-      titleEl.textContent = `File condiviso collegato: ${fsState.fileHandle.name}`;
+      titleEl.textContent = `File condiviso collegato: ${fsState.fileHandle.name}${pathInfo}`;
       subEl.textContent = fsState.hasUnsavedChanges
         ? `Hai apportato modifiche: premi "Salva e Chiudi" per sovrascrivere ${fsState.fileHandle.name}.`
         : `Archivio pronto. Ogni modifica verrà salvata direttamente su ${fsState.fileHandle.name}.`;
     } else {
-      titleEl.textContent = `Archivio condiviso (${settings.fileName}) non ancora aperto in questa sessione`;
-      subEl.textContent = `Premi "Apri Archivio" per caricare e collegare ${settings.fileName} (oppure configura la cartella predefinita in Impostazioni).`;
+      titleEl.textContent = `Archivio condiviso (${settings.fileName}) non ancora aperto in questa sessione${pathInfo}`;
+      subEl.textContent = `Premi "Apri Archivio" per caricare e collegare ${settings.fileName} (oppure verifica il percorso in Impostazioni Cartella & File).`;
     }
   }
 
@@ -3019,7 +3041,12 @@
     if (btnPrepData) btnPrepData.addEventListener("click", preparePagoPaDataOnly);
 
     const btnOpenForm = document.getElementById("btnOpenPagoPaForm");
-    if (btnOpenForm) btnOpenForm.addEventListener("click", () => window.open(PAGOPA_FORM_URL, "_blank", "noopener"));
+    if (btnOpenForm) {
+      btnOpenForm.addEventListener("click", ev => {
+        ev.preventDefault();
+        window.open("https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiTipoPagamento", "_blank", "noopener,noreferrer");
+      });
+    }
 
     const btnCopyBmUrl = document.getElementById("btnCopyUniversalBookmarklet");
     if (btnCopyBmUrl) {
@@ -3162,7 +3189,7 @@
   }
 
   // --- AUTOMAZIONE PAGOPA CITTADINO DIGITALE ---
-  const PAGOPA_PRIVACY_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiPrivacy?idTipoPagamento=2867&avvisoGenerico=False";
+  const PAGOPA_PRIVACY_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiTipoPagamento";
   const PAGOPA_FORM_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiTipoPagamento";
 
   function buildPagoPaPayload() {
