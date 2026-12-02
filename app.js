@@ -139,6 +139,11 @@
   function nextId(list, key = "ID") {
     return list.reduce((max, item) => Math.max(max, Number(item[key]) || 0), 0) + 1;
   }
+  function bindClick(id, fn) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", fn);
+  }
+
 
   // --- MOTORE TARIFFARIO (Porting fedelissimo di Tariffe.cs e Decisioni.cs) ---
   function selectTariffPlan(facilityName, row) {
@@ -2758,10 +2763,6 @@
 
   // --- EVENT LISTENERS GLOBALI ---
   function bindEvents() {
-    const bindClick = (id, fn) => {
-      const el = document.getElementById(id);
-      if (el) el.addEventListener("click", fn);
-    };
 
     document.querySelectorAll(".nav-item").forEach(btn => {
       btn.addEventListener("click", () => setView(btn.dataset.view));
