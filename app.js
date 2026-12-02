@@ -295,13 +295,16 @@
     const drafts = rows.filter(r => !(Number(r.NUMAUTORIZZAZIONE) > 0) && !r.ANNULLATO);
     const cancelled = rows.filter(r => Boolean(r.ANNULLATO));
     const totalDue = issued.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
-    const totalPaid = issued.filter(r => r.PAGATO).reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+    const totalPaid = issued.filter(r => r.PAGATO).reduce((s, r) => s + (Number(r.IMPORTOPAGATO) || Number(r.DAPAGARE) || 0), 0);
+    const paidPct = totalDue > 0 ? Math.min(100, Math.round((totalPaid / totalDue) * 100)) : 0;
     const freeCount = issued.filter(r => r.GRATUITO).length;
 
     const byFacility = allTables.map(t => {
       const fIssued = issued.filter(r => r._table === t);
       const fAmount = fIssued.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
       return {
+        table: t,
+        view: FACILITIES[t].view,
         label: FACILITIES[t].name,
         count: fIssued.length,
         amount: fAmount,
@@ -320,26 +323,26 @@
           <option value="ALL">Tutti gli anni in archivio</option>
           ${years.map(y => `<option value="${y}" ${selYear === y ? "selected" : ""}>Anno ${y}</option>`).join("")}
         </select>
-        <span class="text-sm text-muted">Sezione statistiche modulare · pronta per nuove metriche</span>
+        <span class="text-sm text-muted">Pagato rispetto al richiesto: <strong>${paidPct}%</strong> (${fmtEur(totalPaid)} su ${fmtEur(totalDue)})</span>
       </div>
 
       <div class="kpi-grid">
-        <div class="kpi-card kpi-emerald">
+        <div class="kpi-card kpi-emerald dash-clickable" data-go-view="forum" title="Vai a Forum San Martino">
           <div class="kpi-label">Autorizzazioni Rilasciate</div>
           <div class="kpi-value">${issued.length}</div>
           <div class="kpi-meta">${freeCount} con concessione gratuita · ${cancelled.length} annullate</div>
         </div>
-        <div class="kpi-card kpi-amber">
+        <div class="kpi-card kpi-amber dash-clickable" data-go-view="calendario" title="Vai al Calendario Prenotazioni">
           <div class="kpi-label">Domande in Istruttoria</div>
           <div class="kpi-value">${drafts.length}</div>
           <div class="kpi-meta">In attesa di numerazione</div>
         </div>
-        <div class="kpi-card">
+        <div class="kpi-card dash-clickable" data-go-view="pagamenti" title="Vai a Pagamenti & Solleciti">
           <div class="kpi-label">Importi Richiesti</div>
           <div class="kpi-value">${fmtEur(totalDue)}</div>
-          <div class="kpi-meta">Incassato verificato: ${fmtEur(totalPaid)}</div>
+          <div class="kpi-meta">Pagato: ${fmtEur(totalPaid)} (<strong>${paidPct}%</strong> del richiesto)</div>
         </div>
-        <div class="kpi-card kpi-violet">
+        <div class="kpi-card kpi-violet dash-clickable" data-go-view="associazioni" title="Vai ad Anagrafica Associazioni">
           <div class="kpi-label">Anagrafiche Censite</div>
           <div class="kpi-value">${state.db.Anagrafica.length + state.db.Associazioni.length}</div>
           <div class="kpi-meta">${state.db.Anagrafica.length} privati · ${state.db.Associazioni.length} associazioni</div>
@@ -352,7 +355,7 @@
             <h3 class="panel-title">Distribuzione Autorizzazioni per Struttura</h3>
           </div>
           ${byFacility.map(f => `
-            <div class="bar-row">
+            <div class="bar-row dash-clickable" data-go-view="${f.view}" title="Apri ${esc(f.label)}">
               <div class="bar-meta">
                 <span>${f.label}</span>
                 <span>${f.count} atti · ${fmtEur(f.amount)}</span>
@@ -368,7 +371,7 @@
           <div class="panel-header">
             <h3 class="panel-title">Tipologia Utilizzatori &amp; Ripartizione</h3>
           </div>
-          <div class="bar-row">
+          <div class="bar-row dash-clickable" data-go-view="associazioni" title="Apri Anagrafica Associazioni">
             <div class="bar-meta">
               <span>Associazioni, Enti e Scuole</span>
               <span>${assocCount} (${Math.round((assocCount / totalSubj) * 100)}%)</span>
@@ -377,7 +380,7 @@
               <div class="bar-fill" style="width: ${Math.round((assocCount / totalSubj) * 100)}%"></div>
             </div>
           </div>
-          <div class="bar-row">
+          <div class="bar-row dash-clickable" data-go-view="persone" title="Apri Anagrafica Persone Fisiche">
             <div class="bar-meta">
               <span>Cittadini Privati / Famiglie</span>
               <span>${privCount} (${Math.round((privCount / totalSubj) * 100)}%)</span>
@@ -386,9 +389,15 @@
               <div class="bar-fill fill-violet" style="width: ${Math.round((privCount / totalSubj) * 100)}%"></div>
             </div>
           </div>
-          <p class="text-xs text-muted mt-12">
-            Suggerimento: nei prossimi aggiornamenti potremo aggiungere qui i grafici mensili di occupazione sale, i giorni effettivi di utilizzo e l'esportazione Excel/CSV per il bilancio.
-          </p>
+          <div class="bar-row mt-12">
+            <div class="bar-meta">
+              <span>Incassato rispetto al richiesto</span>
+              <span>${paidPct}% (${fmtEur(totalPaid)} / ${fmtEur(totalDue)})</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill fill-emerald" style="width: ${paidPct}%"></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -447,6 +456,12 @@
     document.getElementById("dashYearFilter").addEventListener("change", e => {
       state.filters.year = e.target.value;
       renderDashboard(container);
+    });
+    container.querySelectorAll("[data-go-view]").forEach(el => {
+      el.addEventListener("click", () => {
+        const targetView = el.getAttribute("data-go-view");
+        if (targetView) setView(targetView);
+      });
     });
     bindClick("dashNewPractice", () => openPracticeModal("Prenotazioni", null));
   }
@@ -2071,6 +2086,7 @@
 
       saveDatabase(fac.shortName);
       document.getElementById("practiceModal").classList.add("hidden");
+      window.dispatchEvent(new CustomEvent("spazi:db-updated", { detail: { tableName, row } }));
       renderCurrentView();
       toast(
         issueAuthorization && row.NUMAUTORIZZAZIONE > 0
@@ -2772,17 +2788,20 @@
     const jsonPayload = JSON.stringify(state.db, null, 2);
 
     try {
-      // 1. Se è configurata una cartella predefinita, scrivi direttamente `archivio-spazi.json` lì dentro
+      // 1. Se è configurata una cartella predefinita, scrivi direttamente il file configurato (`settings.fileName`) lì dentro
       if (fsState.dirHandle) {
         const ok = await verifyPermission(fsState.dirHandle, true);
         if (ok) {
-          const fh = await fsState.dirHandle.getFileHandle(settings.fileName, { create: true });
+          const targetName = settings.fileName || "archivio-spazi.json";
+          const fh = await fsState.dirHandle.getFileHandle(targetName, { create: true });
           const writable = await fh.createWritable();
           await writable.write(jsonPayload);
           await writable.close();
+          fsState.fileHandle = fh;
+          await idbSetHandle("defaultFileHandle", fh);
           fsState.hasUnsavedChanges = false;
           updateArchiveBanner();
-          toast(`Salvato direttamente in "${fsState.dirHandle.name}/${settings.fileName}". Ora puoi chiudere la pagina.`);
+          toast(`Salvato direttamente in "${fsState.dirHandle.name}/${targetName}".`);
           return;
         }
       }
@@ -2794,9 +2813,14 @@
           const writable = await fsState.fileHandle.createWritable();
           await writable.write(jsonPayload);
           await writable.close();
+          const cur = getArchiveSettings();
+          if (fsState.fileHandle.name && cur.fileName !== fsState.fileHandle.name) {
+            cur.fileName = fsState.fileHandle.name;
+            saveArchiveSettings(cur);
+          }
           fsState.hasUnsavedChanges = false;
           updateArchiveBanner();
-          toast(`Salvato direttamente su "${fsState.fileHandle.name}". Ora puoi chiudere la pagina.`);
+          toast(`Salvato direttamente su "${fsState.fileHandle.name}".`);
           return;
         }
       }
@@ -3211,7 +3235,7 @@
       intestatario: intestatario || "",
       referente: row.RICHIEDENTE || "",
       cfPiva: cfPiva || "",
-      email: (isAssoc ? row.MAIL_ASSOC : row.MAILPRIVATO) || "",
+      email: "nadia.menarello@venezze.it",
       telefono: (isAssoc ? row.TELEFONO_ASSOC : row.CELLULARE) || "",
       indirizzo: (isAssoc ? row.INDIRIZZOASSOCIAZIONE : row.INDIRIZZOPERSONA) || "",
       comune: (isAssoc ? row.SEDE : row.RESIDENZA) || "",

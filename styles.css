@@ -1383,3 +1383,15 @@ body.view-persone { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985
 body.view-associazioni { --req-bg: #fdf4ff; --req-border: #d946ef; --req-ink: #86198f; }
 body.view-tariffari { --req-bg: #f0fdfa; --req-border: #14b8a6; --req-ink: #115e59; }
 body.view-impostazioni { --req-bg: #fff1f2; --req-border: #f43f5e; --req-ink: #9f1239; }
+
+
+/* QUADRATI E RIGHE CLICCABILI IN DASHBOARD */
+.dash-clickable {
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+.dash-clickable:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--lilac-500);
+}
