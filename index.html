@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 0.86B</div>
+        <div class="brand-version">Versione 0.87B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -152,11 +152,11 @@
           <div class="fieldset-box">
             <div class="fieldset-title">Dati Identificativi e Residenza (Persona Fisica)</div>
             <div class="grid-3">
-              <div class="field span-2">
+              <div class="field field-required span-2">
                 <label for="r_COGNOME">Nome e Cognome *</label>
                 <input type="text" id="r_COGNOME" placeholder="es. Rossi Mario" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="r_CFPERSONA">Codice Fiscale *</label>
                 <input type="text" id="r_CFPERSONA" maxlength="16" style="text-transform:uppercase" placeholder="RSSMRA..." />
               </div>
@@ -199,11 +199,11 @@
           <div class="fieldset-box">
             <div class="fieldset-title">Dati Associazione / Ente</div>
             <div class="grid-3">
-              <div class="field span-2">
+              <div class="field field-required span-2">
                 <label for="r_DENOMINAZIONE">Nome dell'Associazione / Ente *</label>
                 <input type="text" id="r_DENOMINAZIONE" placeholder="es. Pro Loco San Martino di Venezze" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="r_PIVA">Partita IVA *</label>
                 <input type="text" id="r_PIVA" placeholder="es. 01234567890" />
               </div>
@@ -368,7 +368,7 @@
           <div id="assocFieldsGroup" class="fieldset-box hidden">
             <div class="fieldset-title">Dati Associazione / Ente</div>
             <div class="grid-3">
-              <div class="field span-2">
+              <div class="field field-required span-2">
                 <label for="f_ASSOCIAZIONE">Denominazione Associazione / Ente *</label>
                 <input type="text" id="f_ASSOCIAZIONE" />
               </div>
@@ -380,7 +380,7 @@
                 <label for="f_INDIRIZZOASSOCIAZIONE">Indirizzo sede</label>
                 <input type="text" id="f_INDIRIZZOASSOCIAZIONE" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_SEDE">Comune sede *</label>
                 <input type="text" id="f_SEDE" placeholder="San Martino di Venezze" />
               </div>
@@ -406,7 +406,7 @@
           <div class="fieldset-box">
             <div class="fieldset-title" id="personFieldsetTitle">Dati Richiedente Persona Fisica</div>
             <div class="grid-3">
-              <div class="field span-2">
+              <div class="field field-required span-2">
                 <label for="f_RICHIEDENTE">Cognome e Nome *</label>
                 <input type="text" id="f_RICHIEDENTE" required />
               </div>
@@ -418,7 +418,7 @@
                 <label for="f_INDIRIZZOPERSONA">Indirizzo di residenza</label>
                 <input type="text" id="f_INDIRIZZOPERSONA" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_RESIDENZA">Comune di residenza *</label>
                 <input type="text" id="f_RESIDENZA" placeholder="San Martino di Venezze" />
               </div>
@@ -445,7 +445,7 @@
           <div class="fieldset-box">
             <div class="fieldset-title">Estremi della Domanda e Attività</div>
             <div class="grid-3">
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_STRUTTURA_SELECT">Struttura richiesta *</label>
                 <select id="f_STRUTTURA_SELECT">
                   <option value="Prenotazioni">Forum San Martino</option>
@@ -453,7 +453,7 @@
                   <option value="Prenotazioni_SALA">Sala Civica Capoluogo</option>
                 </select>
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_DATADOMANDA">Data domanda *</label>
                 <input type="date" id="f_DATADOMANDA" />
               </div>
@@ -461,7 +461,7 @@
                 <label for="f_PROTDOMANDA">Protocollo domanda</label>
                 <input type="text" id="f_PROTDOMANDA" placeholder="es. 0004512" />
               </div>
-              <div class="field span-2">
+              <div class="field field-required span-2">
                 <label for="f_RICHIESTA">Evento / Attività prevista *</label>
                 <input type="text" id="f_RICHIESTA" placeholder="es. Assemblea annuale, Festa di compleanno, Convegno..." />
               </div>
@@ -475,11 +475,11 @@
           <div class="fieldset-box">
             <div class="fieldset-title">Calendario e Fasce Orarie</div>
             <div class="grid-4">
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_DAL">Dal giorno *</label>
                 <input type="date" id="f_DAL" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_AL">Al giorno *</label>
                 <input type="date" id="f_AL" />
               </div>
@@ -576,7 +576,7 @@
           </div>
 
           <div class="grid-2 mt-12">
-            <div class="field field-lilac-highlight">
+            <div class="field field-required field-lilac-highlight">
               <label for="f_CATEGORIA_TARIFFA">Categoria / Fascia Tariffaria * (Seleziona prima del calcolo)</label>
               <select id="f_CATEGORIA_TARIFFA"></select>
             </div>
@@ -740,8 +740,8 @@
               <span class="fieldset-title" style="margin:0; color: var(--lilac-700);">Compilazione Automatica PagoPA · Cittadino Digitale (Tipo 2867)</span>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm btn-primary" id="btnPreparePagoPaData">1. Prepara i dati</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="btnOpenPagoPaPrivacy">2. Privacy pagoPA</button>
-                <button type="button" class="btn btn-sm btn-secondary" id="btnOpenPagoPaForm">Pagamento pagoPA</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btnOpenPagoPaPrivacy">Privacy pagoPA</button>
+                <a class="btn btn-sm btn-secondary" id="btnOpenPagoPaForm" href="https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiTipoPagamento" target="_blank" rel="noopener">2. Pagamento pagoPA</a>
                 <a class="btn btn-sm btn-secondary" id="btnBookmarkletPagoPa" href="javascript:void(0)" title="Trascina UNA SOLA VOLTA questo pulsante nella barra dei preferiti">★ Compila PagoPA (Preferito Fisso)</a>
               </div>
             </div>
@@ -766,7 +766,7 @@
                 <label for="f_DATAANNULLATO">Data annullamento</label>
                 <input type="date" id="f_DATAANNULLATO" />
               </div>
-              <div class="field">
+              <div class="field field-required">
                 <label for="f_MOTIVIANNULLATO">Motivo annullamento *</label>
                 <input type="text" id="f_MOTIVIANNULLATO" placeholder="Rinuncia richiedente, indisponibilità sala..." />
               </div>
@@ -801,7 +801,7 @@
       <div class="modal-body">
         <input type="hidden" id="t_id" />
         <div class="grid-4">
-          <div class="field">
+          <div class="field field-required">
             <label for="t_Struttura">Struttura *</label>
             <select id="t_Struttura">
               <option value="Forum">Forum</option>
@@ -809,15 +809,15 @@
               <option value="Sala civica">Sala civica</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field field-required">
             <label for="t_Anno">Anno di esercizio *</label>
             <input type="number" id="t_Anno" value="2026" />
           </div>
-          <div class="field">
+          <div class="field field-required">
             <label for="t_ValidaDal">Valida dal *</label>
             <input type="date" id="t_ValidaDal" />
           </div>
-          <div class="field">
+          <div class="field field-required">
             <label for="t_ValidaAl">Valida fino al *</label>
             <input type="date" id="t_ValidaAl" />
           </div>
@@ -830,7 +830,7 @@
               <option value="Data autorizzazione">Data autorizzazione</option>
             </select>
           </div>
-          <div class="field span-3">
+          <div class="field field-required span-3">
             <label for="t_Delibera">Estremi Delibera di Giunta Comunale *</label>
             <input type="text" id="t_Delibera" placeholder="es. Delibera G.C. n. 72 del 24/06/2026" />
           </div>
@@ -1006,6 +1006,26 @@
           <button type="button" class="btn btn-ghost" id="btnCancelPaymentModal">Annulla</button>
           <button type="button" class="btn btn-primary" id="btnSavePaymentAndReminders">✓ Salva Pagamento e Solleciti</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- POPUP AVVISO PAGAMENTO INCOMPLETO -->
+  <div class="modal-backdrop hidden" id="incompletePaymentModal" style="z-index: 1200;">
+    <div class="modal-dialog" style="max-width: 520px;">
+      <div class="modal-header" style="background: #fffbeb; border-bottom-color: #fde68a;">
+        <div>
+          <span class="modal-badge" style="background:#fef3c7; color:#92400e;">VERIFICA IMPORTO PAGATO</span>
+          <h3 class="modal-title">Pagamento non completo</h3>
+        </div>
+        <button type="button" class="btn-icon" id="closeIncompletePayModal" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body" id="incompletePayBody"></div>
+      <div class="modal-footer" style="flex-direction: column; align-items: stretch; gap: 8px;">
+        <button type="button" class="btn btn-primary" id="btnIncPayCompleteFull">✓ Imposta importo completo e segna PAGATO</button>
+        <button type="button" class="btn btn-secondary" id="btnIncPaySavePartial">Salva come pagamento parziale (resta Da pagare)</button>
+        <button type="button" class="btn btn-ghost" id="btnIncPayBack">Torna indietro e modifica</button>
       </div>
     </div>
   </div>

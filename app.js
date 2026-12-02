@@ -137,7 +137,9 @@
     setTimeout(() => t.remove(), 3600);
   }
   function nextId(list, key = "ID") {
-    return list.reduce((max, item) => Math.max(max, Number(item[key]) || 0), 0) + 1;
+    const seqMax = list.reduce((max, item) => Math.max(max, Number(item[key]) || 0), 0);
+    const stampId = Number(String(Date.now()).slice(-9));
+    return Math.max(seqMax + 1, stampId);
   }
   function bindClick(id, fn) {
     const el = document.getElementById(id);
@@ -248,6 +250,7 @@
     document.getElementById("pageTitle").textContent = t;
     document.getElementById("pageSubtitle").textContent = sub;
 
+    document.body.className = "view-" + viewName;
     const topbar = document.querySelector(".main-area .topbar");
     if (topbar) {
       topbar.className = "topbar theme-" + viewName;
@@ -821,6 +824,21 @@
     document.getElementById("paymentReminderModal").classList.remove("hidden");
   }
 
+  function commitPaymentAndReminders(r, paidFlag, paidAmount, paidDate) {
+    r.PAGATO = Boolean(paidFlag);
+    r.DATAPAGATO = paidDate;
+    r.IMPORTOPAGATO = Math.round((Number(paidAmount) || 0) * 100) / 100;
+    r._solleciti = activePaymentContext.reminders.slice();
+    r._version = (Number(r._version) || 1) + 1;
+    r._updatedAt = new Date().toISOString();
+
+    saveDatabase("Pagamento aggiornato");
+    document.getElementById("incompletePaymentModal").classList.add("hidden");
+    document.getElementById("paymentReminderModal").classList.add("hidden");
+    renderCurrentView();
+    toast(r.PAGATO ? "Pagamento completo registrato (PAGATO)." : "Dati pagamento parziale e solleciti salvati.");
+  }
+
   function savePaymentAndRemindersModal() {
     const tableName = document.getElementById("pm_table").value;
     const rowId = Number(document.getElementById("pm_id").value);
@@ -829,17 +847,64 @@
     if (idx < 0) return;
 
     const r = list[idx];
-    r.PAGATO = document.getElementById("pm_PAGATO").checked;
-    r.DATAPAGATO = document.getElementById("pm_DATAPAGATO").value;
-    r.IMPORTOPAGATO = Number(document.getElementById("pm_IMPORTOPAGATO").value) || 0;
-    r._solleciti = activePaymentContext.reminders.slice();
-    r._version = (Number(r._version) || 1) + 1;
-    r._updatedAt = new Date().toISOString();
+    const dueCents = Math.round((r.GRATUITO ? 0 : (Number(r.DAPAGARE) || 0)) * 100);
+    const paidAmount = Number(document.getElementById("pm_IMPORTOPAGATO").value) || 0;
+    const paidCents = Math.round(paidAmount * 100);
+    const paidDate = document.getElementById("pm_DATAPAGATO").value;
+    const manualChecked = document.getElementById("pm_PAGATO").checked;
 
-    saveDatabase("Pagamento aggiornato");
-    document.getElementById("paymentReminderModal").classList.add("hidden");
-    renderCurrentView();
-    toast("Pagamento e solleciti salvati.");
+    // Se l'importo inserito copre l'intera somma richiesta, seleziona in automatico PAGATO
+    if (paidCents >= dueCents && dueCents > 0) {
+      document.getElementById("pm_PAGATO").checked = true;
+      commitPaymentAndReminders(r, true, paidAmount, paidDate);
+      return;
+    }
+
+    // Se non è stato inserito alcun importo (0 €) e non è spuntato PAGATO, salva solo eventuali solleciti
+    if (paidCents === 0 && !manualChecked) {
+      commitPaymentAndReminders(r, false, 0, paidDate);
+      return;
+    }
+
+    // Altrimenti l'importo è inferiore al totale dovuto (oppure PAGATO è spuntato con somma incompleta): apri popup di avviso
+    const diff = Math.max(0, (dueCents - paidCents) / 100);
+    const bodyEl = document.getElementById("incompletePayBody");
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <p style="margin:0 0 12px;">La somma inserita (<strong>${fmtEur(paidAmount)}</strong>) non corrisponde all'intero importo richiesto (<strong>${fmtEur(dueCents / 100)}</strong>).</p>
+        <div class="detail-kv-grid">
+          <div class="kv-item"><span>Somma richiesta</span><strong class="mono">${fmtEur(dueCents / 100)}</strong></div>
+          <div class="kv-item"><span>Somma inserita</span><strong class="mono">${fmtEur(paidAmount)}</strong></div>
+          <div class="kv-item"><span>Differenza mancante</span><strong class="mono text-danger">${fmtEur(diff)}</strong></div>
+        </div>
+        <p class="text-sm text-muted" style="margin:12px 0 0;">Come vuoi procedere?</p>
+      `;
+    }
+
+    const btnFull = document.getElementById("btnIncPayCompleteFull");
+    const btnPart = document.getElementById("btnIncPaySavePartial");
+    const btnBack = document.getElementById("btnIncPayBack");
+    const btnX = document.getElementById("closeIncompletePayModal");
+
+    if (btnFull) {
+      btnFull.onclick = () => {
+        const fullVal = dueCents / 100;
+        document.getElementById("pm_IMPORTOPAGATO").value = fullVal.toFixed(2);
+        document.getElementById("pm_PAGATO").checked = true;
+        commitPaymentAndReminders(r, true, fullVal, paidDate);
+      };
+    }
+    if (btnPart) {
+      btnPart.onclick = () => {
+        document.getElementById("pm_PAGATO").checked = false;
+        commitPaymentAndReminders(r, false, paidAmount, paidDate);
+      };
+    }
+    const closeWarn = () => document.getElementById("incompletePaymentModal").classList.add("hidden");
+    if (btnBack) btnBack.onclick = closeWarn;
+    if (btnX) btnX.onclick = closeWarn;
+
+    document.getElementById("incompletePaymentModal").classList.remove("hidden");
   }
 
   // --- VISTA 2: ELENCO PRATICHE PER STRUTTURA ---
@@ -3098,7 +3163,7 @@
 
   // --- AUTOMAZIONE PAGOPA CITTADINO DIGITALE ---
   const PAGOPA_PRIVACY_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiPrivacy?idTipoPagamento=2867&avvisoGenerico=False";
-  const PAGOPA_FORM_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiDatiPagamento?idTipoPagamento=2867&avvisoGenerico=False";
+  const PAGOPA_FORM_URL = "https://www.cittadinodigitale.it/apspagopa/Payment/PagamentiAnonimiTipoPagamento";
 
   function buildPagoPaPayload() {
     const { tableName, row } = readPracticeForm();
@@ -3107,9 +3172,9 @@
     const intestatario = isAssoc ? row.ASSOCIAZIONE : row.RICHIEDENTE;
     const cfPiva = isAssoc ? (row.PIVA || row.CF || row.CFRICHIEDENTE || "") : (row.CFRICHIEDENTE || "");
     const numAtto = Number(row.NUMAUTORIZZAZIONE) > 0
-      ? `Aut. n. ${row.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${row.ANNOAUTORIZZAZIONE} del ${fmtDateIt(row.DATAAUTORIZZAZIONE)}`
-      : `Domanda del ${fmtDateIt(row.DATADOMANDA)}${row.PROTDOMANDA ? " Prot. " + row.PROTDOMANDA : ""}`;
-    const causale = `${fac.causalePagoPA} ${numAtto} - ${intestatario || ""}${row.RICHIESTA ? " (" + row.RICHIESTA + ")" : ""}`.trim();
+      ? `AUT. N. ${row.NUMAUTORIZZAZIONE}${fac.codeSuffix} DEL ${fmtDateIt(row.DATAAUTORIZZAZIONE)}`
+      : `DOMANDA DEL ${fmtDateIt(row.DATADOMANDA)}${row.PROTDOMANDA ? " PROT. " + row.PROTDOMANDA : ""}`;
+    const causale = `${fac.causalePagoPA} ${numAtto} - ${intestatario || ""}${row.RICHIESTA ? " (" + row.RICHIESTA + ")" : ""}`.trim().toUpperCase();
     const importoNum = Number(row.DAPAGARE || 0);
 
     return {
@@ -3331,6 +3396,7 @@
     fsState.dirHandle = await idbGetHandle("defaultDirHandle");
     fsState.fileHandle = await idbGetHandle("defaultFileHandle");
     updateArchiveBanner();
+    document.body.className = "view-" + (state.currentView || "dashboard");
     const topbar = document.querySelector(".main-area .topbar");
     if (topbar) topbar.className = "topbar theme-" + (state.currentView || "dashboard");
     renderCurrentView();

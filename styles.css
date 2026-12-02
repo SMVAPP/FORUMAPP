@@ -1355,3 +1355,31 @@ html, body {
 .archive-sync-banner.is-dirty .archive-banner-dot {
   background: #ef4444 !important;
 }
+
+
+/* EVIDENZIAZIONE CAMPI OBBLIGATORI (*) COORDINATA CON IL COLORE DELLA SEZIONE */
+.field-required {
+  background: var(--req-bg, var(--lilac-50));
+  border: 1.5px solid var(--req-border, var(--lilac-500));
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.field-required label {
+  color: var(--req-ink, var(--lilac-700)) !important;
+  font-weight: 700 !important;
+}
+.field-required input,
+.field-required select,
+.field-required textarea {
+  border-color: var(--req-border, var(--lilac-500)) !important;
+  background: #ffffff !important;
+}
+
+body.view-forum { --req-bg: #ecfdf5; --req-border: #10b981; --req-ink: #065f46; }
+body.view-casa { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #92400e; }
+body.view-sala { --req-bg: #f5f3ff; --req-border: #8b5cf6; --req-ink: #5b21b6; }
+body.view-pagamenti { --req-bg: #fefce8; --req-border: #eab308; --req-ink: #854d0e; }
+body.view-persone { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
+body.view-associazioni { --req-bg: #fdf4ff; --req-border: #d946ef; --req-ink: #86198f; }
+body.view-tariffari { --req-bg: #f0fdfa; --req-border: #14b8a6; --req-ink: #115e59; }
+body.view-impostazioni { --req-bg: #fff1f2; --req-border: #f43f5e; --req-ink: #9f1239; }
