@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 0.90B</div>
+        <div class="brand-version">Versione 0.91B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -50,6 +50,10 @@
         <button class="nav-item" data-view="pagamenti">
           <span class="nav-dot dot-amber"></span>
           <span>Pagamenti &amp; Solleciti</span>
+        </button>
+        <button class="nav-item" data-view="stampe">
+          <span class="nav-dot dot-indigo"></span>
+          <span>Stampe &amp; Report</span>
         </button>
 
         <div class="nav-group">ANAGRAFICA E CONTATTI</div>
@@ -1025,6 +1029,96 @@
         <button type="button" class="btn btn-primary" id="btnIncPayCompleteFull">✓ Imposta importo completo e segna PAGATO</button>
         <button type="button" class="btn btn-secondary" id="btnIncPaySavePartial">Salva come pagamento parziale (resta Da pagare)</button>
         <button type="button" class="btn btn-ghost" id="btnIncPayBack">Torna indietro e modifica</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODALE BLOCCO / PRENOTAZIONE DIRETTA DA CALENDARIO -->
+  <div class="modal-backdrop hidden" id="calBlockModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="modal-badge" id="calBlockBadge">CALENDARIO STRUTTURA</span>
+          <h3 class="modal-title" id="calBlockTitle">Nuova Indisponibilità / Prenotazione Diretta</h3>
+        </div>
+        <button type="button" class="btn-icon" id="closeCalBlockModal" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="cb_id" />
+        <div class="grid-2">
+          <div class="field field-required">
+            <label for="cb_tipo">Tipologia evento *</label>
+            <select id="cb_tipo">
+              <option value="INDISPONIBILITA">🚫 Indisponibilità struttura (lavori, elezioni, manutenzione...)</option>
+              <option value="AMMINISTRAZIONE">🏛 Attività organizzata dall'Amministrazione</option>
+              <option value="PRENOTAZIONE_SEMPLICE">📌 Prenotazione senza autorizzazione (opzione / blocco)</option>
+            </select>
+          </div>
+          <div class="field field-required">
+            <label for="cb_struttura">Struttura *</label>
+            <select id="cb_struttura">
+              <option value="Prenotazioni">Forum San Martino</option>
+              <option value="Prenotazioni_CASA">Centro C.A.S.A. Beverare</option>
+              <option value="Prenotazioni_SALA">Sala Civica Capoluogo</option>
+            </select>
+          </div>
+          <div class="field field-required span-2">
+            <label for="cb_titolo">Descrizione / Motivo *</label>
+            <input type="text" id="cb_titolo" placeholder="es. Elezioni amministrative, Lavori manutenzione caldaia, Consiglio Comunale..." />
+          </div>
+          <div class="field field-required">
+            <label for="cb_dal">Dal giorno *</label>
+            <input type="date" id="cb_dal" />
+          </div>
+          <div class="field field-required">
+            <label for="cb_al">Al giorno *</label>
+            <input type="date" id="cb_al" />
+          </div>
+          <div class="field">
+            <label for="cb_daora">Dalle ore</label>
+            <input type="time" id="cb_daora" value="08:00" />
+          </div>
+          <div class="field">
+            <label for="cb_aora">Alle ore</label>
+            <input type="time" id="cb_aora" value="23:00" />
+          </div>
+          <div class="field span-2">
+            <label for="cb_note">Note aggiuntive</label>
+            <input type="text" id="cb_note" placeholder="Eventuali dettagli per gli operatori..." />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="footer-left">
+          <button type="button" class="btn btn-danger hidden" id="btnDeleteCalBlock">Elimina Evento</button>
+        </div>
+        <div class="footer-right">
+          <button type="button" class="btn btn-ghost" id="btnCancelCalBlock">Annulla</button>
+          <button type="button" class="btn btn-primary" id="btnSaveCalBlock">✓ Salva nel Calendario</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE VERIFICA SOVRAPPOSIZIONE AL RILASCIO AUTORIZZAZIONE -->
+  <div class="modal-backdrop hidden" id="overlapWarningModal" style="z-index: 1250;">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header" style="background: #fff1f2; border-bottom-color: #fecdd3;">
+        <div>
+          <span class="modal-badge" style="background:#ffe4e6; color:#9f1239;">ATTENZIONE · SOVRAPPOSIZIONE RILEVATA</span>
+          <h3 class="modal-title">La struttura risulta già impegnata nel periodo richiesto</h3>
+        </div>
+        <button type="button" class="btn-icon" id="closeOverlapModal" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body" id="overlapWarningBody"></div>
+      <div class="modal-footer">
+        <div class="footer-left"></div>
+        <div class="footer-right">
+          <button type="button" class="btn btn-ghost" id="btnOverlapCancel">Annulla e modifica date/orari</button>
+          <button type="button" class="btn btn-secondary" id="btnOverlapSaveDraft">Salva solo come Bozza (senza rilasciare)</button>
+          <button type="button" class="btn btn-danger" id="btnOverlapForceIssue">✓ Procedi comunque e Rilascia Autorizzazione</button>
+        </div>
       </div>
     </div>
   </div>

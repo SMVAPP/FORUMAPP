@@ -60,6 +60,7 @@
       try {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.Prenotazioni && parsed.Tariffari) {
+          if (!Array.isArray(parsed.BlocchiCalendario)) parsed.BlocchiCalendario = [];
           return parsed;
         }
       } catch (e) {
@@ -77,6 +78,7 @@
       Prenotazioni_SALA: [],
       Anagrafica: [],
       Associazioni: [],
+      BlocchiCalendario: [],
       Tariffari: JSON.parse(JSON.stringify(window.SPAZI_SEED.tariffari))
     };
   }
@@ -241,6 +243,7 @@
       casa: ["Centro C.A.S.A. Beverare", "Gestione domande, autorizzazioni annuali (/C) e tariffazioni"],
       sala: ["Sala Civica Capoluogo", "Gestione domande, autorizzazioni progressive (/S) e riscaldamento"],
       pagamenti: ["Pagamenti & Solleciti", "Monitoraggio autorizzazioni, somme richieste, incassi registrati e solleciti"],
+      stampe: ["Stampe & Report Ufficiali", "Stampa panoramica singolo utilizzatore, riepilogo solleciti e registri"],
       persone: ["Anagrafica Persone Fisiche", "Rubrica richiedenti privati e verifica residenza nel Comune"],
       associazioni: ["Anagrafica Associazioni ed Enti", "Rubrica associazioni, comitati, scuole ed enti del terzo settore"],
       tariffari: ["Tariffari Annuali (Delibere G.C.)", "Aggiornamento tariffe, decorrenze e criteri in base alle delibere di Giunta"],
@@ -268,6 +271,7 @@
     if (v === "casa") return renderFacilityView(container, "Prenotazioni_CASA");
     if (v === "sala") return renderFacilityView(container, "Prenotazioni_SALA");
     if (v === "pagamenti") return renderPaymentsView(container);
+    if (v === "stampe") return renderPrintsSectionView(container);
     if (v === "persone") return renderRegistryView(container, "Anagrafica");
     if (v === "associazioni") return renderRegistryView(container, "Associazioni");
     if (v === "tariffari") return renderTariffsView(container);
@@ -279,6 +283,20 @@
     document.getElementById("nav-count-forum").textContent = countActive("Prenotazioni");
     document.getElementById("nav-count-casa").textContent = countActive("Prenotazioni_CASA");
     document.getElementById("nav-count-sala").textContent = countActive("Prenotazioni_SALA");
+  }
+
+
+  function getOverdueUnpaidAuths() {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    return ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && !r.ANNULLATO && Number(r.NUMAUTORIZZAZIONE) > 0 && !r.GRATUITO && !r.PAGATO && (Number(r.DAPAGARE) || 0) > 0)
+        .map(r => ({ ...r, _table: tbl }))
+        .filter(r => {
+          const endIso = toIsoDateInput(r.AL || r.DAL);
+          return endIso && endIso < todayIso;
+        })
+    );
   }
 
   // --- VISTA 1: DASHBOARD & STATISTICHE ---
@@ -325,6 +343,21 @@
         </select>
         <span class="text-sm text-muted">Pagato rispetto al richiesto: <strong>${paidPct}%</strong> (${fmtEur(totalPaid)} su ${fmtEur(totalDue)})</span>
       </div>
+
+      ${(() => {
+        const overdue = getOverdueUnpaidAuths();
+        if (!overdue.length) return "";
+        const totOver = overdue.reduce((s, r) => s + (Number(r.DAPAGARE) || 0), 0);
+        return `
+          <div class="overdue-alert-bar">
+            <div>
+              <strong>⚠ Avviso Pagamenti Scaduti: ${overdue.length} autorizzazioni risultano non ancora pagate dopo la data dell'evento</strong>
+              <div class="text-xs text-muted">Importo complessivo da riscuotere su eventi già svolti: <strong>${fmtEur(totOver)}</strong></div>
+            </div>
+            <button type="button" class="btn btn-sm btn-secondary" id="dashGoOverdueBtn">Verifica e Sollecita →</button>
+          </div>
+        `;
+      })()}
 
       <div class="kpi-grid">
         <div class="kpi-card kpi-emerald dash-clickable" data-go-view="forum" title="Vai a Forum San Martino">
@@ -464,6 +497,7 @@
       });
     });
     bindClick("dashNewPractice", () => openPracticeModal("Prenotazioni", null));
+    bindClick("dashGoOverdueBtn", () => { state.filters.payState = "OVERDUE"; setView("pagamenti"); });
   }
 
 
@@ -486,16 +520,29 @@
       ? ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"]
       : [facFilter];
 
-    const allEvents = tables.flatMap(tbl =>
+    const practiceEvents = tables.flatMap(tbl =>
       (state.db[tbl] || [])
         .filter(r => !r._deleted && !r.ANNULLATO && r.DAL)
         .map(r => ({
           ...r,
+          _kind: "PRACTICE",
           _table: tbl,
           _startIso: toIsoDateInput(r.DAL),
           _endIso: toIsoDateInput(r.AL || r.DAL)
         }))
     );
+
+    const blockEvents = (state.db.BlocchiCalendario || [])
+      .filter(b => !b._deleted && b.DAL && (facFilter === "ALL" || b.struttura === facFilter))
+      .map(b => ({
+        ...b,
+        _kind: "BLOCK",
+        _table: b.struttura,
+        _startIso: toIsoDateInput(b.DAL),
+        _endIso: toIsoDateInput(b.AL || b.DAL)
+      }));
+
+    const allEvents = [...blockEvents, ...practiceEvents];
 
     const todayIso = new Date().toISOString().slice(0, 10);
     const totalCells = Math.ceil((firstDow + daysInMonth) / 7) * 7;
@@ -526,7 +573,19 @@
 
     const weekdays = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
 
+    const overdueAll = getOverdueUnpaidAuths();
+    const overdueBannerHtml = overdueAll.length > 0
+      ? `<div class="overdue-alert-bar">
+          <div>
+            <strong>⚠ ${overdueAll.length} autorizzazioni scadute e non ancora pagate</strong>
+            <div class="text-xs text-muted">Eventi già conclusi con versamento ancora mancante (${fmtEur(overdueAll.reduce((s, x) => s + (Number(x.DAPAGARE) || 0), 0))}).</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" id="btnFilterOverdueNow">${selState === "OVERDUE" ? "Mostra tutti" : "Filtra solo scaduti"}</button>
+        </div>`
+      : "";
+
     container.innerHTML = `
+      ${overdueBannerHtml}
       <div class="panel-card">
         <div class="cal-toolbar">
           <div class="cal-nav-group">
@@ -536,11 +595,14 @@
             <button type="button" class="btn btn-sm btn-secondary" id="calTodayBtn">Oggi</button>
           </div>
 
-          <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <div class="cal-legend">
               <span class="cal-legend-item"><span class="cal-swatch swatch-forum"></span> Forum</span>
-              <span class="cal-legend-item"><span class="cal-swatch swatch-casa"></span> Centro C.A.S.A.</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-casa"></span> C.A.S.A.</span>
               <span class="cal-legend-item"><span class="cal-swatch swatch-sala"></span> Sala Civica</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-indisp"></span> Indisponibile</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-amm"></span> Amministrazione</span>
+              <span class="cal-legend-item"><span class="cal-swatch swatch-pren"></span> Prenotazione</span>
             </div>
             <select id="calFacilitySelect" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;">
               <option value="ALL" ${facFilter === "ALL" ? "selected" : ""}>Tutte le strutture</option>
@@ -548,6 +610,7 @@
               <option value="Prenotazioni_CASA" ${facFilter === "Prenotazioni_CASA" ? "selected" : ""}>Solo Centro C.A.S.A.</option>
               <option value="Prenotazioni_SALA" ${facFilter === "Prenotazioni_SALA" ? "selected" : ""}>Solo Sala Civica</option>
             </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btnNewCalBlock">+ Segna Indisponibilità / Prenotazione</button>
           </div>
         </div>
 
@@ -561,6 +624,23 @@
               </div>
               <div class="cal-events-stack">
                 ${c.dayEvents.map(ev => {
+                  if (ev._kind === "BLOCK") {
+                    const bCls = ev.tipo === "INDISPONIBILITA"
+                      ? "cal-pill-block-indisp"
+                      : ev.tipo === "AMMINISTRAZIONE"
+                        ? "cal-pill-block-amm"
+                        : "cal-pill-block-pren";
+                    const prefix = ev.tipo === "INDISPONIBILITA" ? "🚫 " : ev.tipo === "AMMINISTRAZIONE" ? "🏛 " : "📌 ";
+                    const facShort = FACILITIES[ev.struttura]?.shortName || "";
+                    return `
+                      <button type="button"
+                        class="cal-event-pill ${bCls}"
+                        data-block-id="${ev.ID}"
+                        title="${esc(facShort)} · ${esc(ev.titolo || "")}${ev.note ? " — " + esc(ev.note) : ""}">
+                        ${esc(prefix + (facShort ? "[" + facShort + "] " : "") + (ev.titolo || ""))}
+                      </button>
+                    `;
+                  }
                   const pillCls = ev._table === "Prenotazioni"
                     ? "cal-pill-forum"
                     : ev._table === "Prenotazioni_CASA"
@@ -612,6 +692,7 @@
       state.filters.calFacility = e.target.value;
       renderCalendarView(container);
     });
+    bindClick("btnNewCalBlock", () => openCalBlockModal(null));
   }
 
   let activeCalendarPractice = null;
@@ -662,6 +743,85 @@
   }
 
 
+
+  function openCalBlockModal(blockId) {
+    if (!Array.isArray(state.db.BlocchiCalendario)) state.db.BlocchiCalendario = [];
+    const existing = blockId != null
+      ? state.db.BlocchiCalendario.find(b => Number(b.ID) === Number(blockId))
+      : null;
+
+    const today = new Date().toISOString().slice(0, 10);
+    document.getElementById("cb_id").value = existing ? existing.ID : "";
+    document.getElementById("cb_tipo").value = existing ? existing.tipo : "INDISPONIBILITA";
+    document.getElementById("cb_struttura").value = existing ? existing.struttura : (state.filters.calFacility !== "ALL" ? state.filters.calFacility : "Prenotazioni");
+    document.getElementById("cb_titolo").value = existing ? (existing.titolo || "") : "";
+    document.getElementById("cb_dal").value = existing ? toIsoDateInput(existing.DAL) : today;
+    document.getElementById("cb_al").value = existing ? toIsoDateInput(existing.AL || existing.DAL) : today;
+    document.getElementById("cb_daora").value = existing ? (existing.DAORA || "08:00") : "08:00";
+    document.getElementById("cb_aora").value = existing ? (existing.AORA || "23:00") : "23:00";
+    document.getElementById("cb_note").value = existing ? (existing.note || "") : "";
+
+    document.getElementById("calBlockTitle").textContent = existing
+      ? "Modifica Evento Calendario"
+      : "Nuova Indisponibilità / Prenotazione Diretta";
+
+    const delBtn = document.getElementById("btnDeleteCalBlock");
+    if (delBtn) {
+      delBtn.classList.toggle("hidden", !existing);
+      delBtn.onclick = () => {
+        if (!existing) return;
+        if (!confirm("Eliminare questo evento dal calendario?")) return;
+        state.db.BlocchiCalendario = state.db.BlocchiCalendario.filter(x => Number(x.ID) !== Number(existing.ID));
+        saveDatabase("Evento calendario eliminato");
+        document.getElementById("calBlockModal").classList.add("hidden");
+        renderCurrentView();
+        toast("Evento rimosso dal calendario.");
+      };
+    }
+
+    document.getElementById("calBlockModal").classList.remove("hidden");
+  }
+
+  function saveCalBlockModal() {
+    if (!Array.isArray(state.db.BlocchiCalendario)) state.db.BlocchiCalendario = [];
+    const idRaw = document.getElementById("cb_id").value;
+    const id = idRaw ? Number(idRaw) : 0;
+    const tipo = document.getElementById("cb_tipo").value;
+    const struttura = document.getElementById("cb_struttura").value;
+    const titolo = document.getElementById("cb_titolo").value.trim();
+    const dal = document.getElementById("cb_dal").value;
+    const al = document.getElementById("cb_al").value || dal;
+    const daora = document.getElementById("cb_daora").value;
+    const aora = document.getElementById("cb_aora").value;
+    const note = document.getElementById("cb_note").value.trim();
+
+    if (!titolo) return alert("Inserisci la descrizione o il motivo dell'evento.");
+    if (!dal) return alert("Inserisci la data iniziale.");
+    if (al < dal) return alert("La data finale non può precedere la data iniziale.");
+
+    const idx = state.db.BlocchiCalendario.findIndex(x => Number(x.ID) === id && id > 0);
+    const rec = {
+      ID: idx >= 0 ? id : nextId(state.db.BlocchiCalendario, "ID"),
+      _version: idx >= 0 ? (Number(state.db.BlocchiCalendario[idx]._version) || 1) + 1 : 1,
+      tipo,
+      struttura,
+      titolo,
+      DAL: dal,
+      AL: al,
+      DAORA: daora,
+      AORA: aora,
+      note
+    };
+
+    if (idx >= 0) state.db.BlocchiCalendario[idx] = rec;
+    else state.db.BlocchiCalendario.push(rec);
+
+    saveDatabase("Calendario aggiornato");
+    document.getElementById("calBlockModal").classList.add("hidden");
+    renderCurrentView();
+    toast("Evento salvato nel calendario.");
+  }
+
   // --- VISTA GESTIONE PAGAMENTI & SOLLECITI ---
   let activePaymentContext = { tableName: null, id: null, reminders: [] };
 
@@ -683,6 +843,9 @@
     const filtered = allAuths.filter(r => {
       if (selFac !== "ALL" && r._table !== selFac) return false;
       if (selYear !== "ALL" && String(r.ANNOAUTORIZZAZIONE) !== selYear) return false;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const endIso = toIsoDateInput(r.AL || r.DAL);
+      if (selState === "OVERDUE" && (r.PAGATO || r.GRATUITO || !endIso || endIso >= todayIso)) return false;
       if (selState === "UNPAID" && (r.PAGATO || r.GRATUITO)) return false;
       if (selState === "PAID" && !r.PAGATO) return false;
       if (selState === "FREE" && !r.GRATUITO) return false;
@@ -710,6 +873,7 @@
           </select>
           <select id="payFilterState">
             <option value="ALL" ${selState === "ALL" ? "selected" : ""}>Tutti i pagamenti</option>
+            <option value="OVERDUE" ${selState === "OVERDUE" ? "selected" : ""}>⚠ Scaduti (evento già passato, non pagati)</option>
             <option value="UNPAID" ${selState === "UNPAID" ? "selected" : ""}>Da pagare</option>
             <option value="PAID" ${selState === "PAID" ? "selected" : ""}>Pagati</option>
             <option value="FREE" ${selState === "FREE" ? "selected" : ""}>Gratuiti</option>
@@ -783,6 +947,10 @@
     });
     document.getElementById("payFilterState").addEventListener("change", e => {
       state.filters.payState = e.target.value;
+      renderPaymentsView(container);
+    });
+    bindClick("btnFilterOverdueNow", () => {
+      state.filters.payState = state.filters.payState === "OVERDUE" ? "ALL" : "OVERDUE";
       renderPaymentsView(container);
     });
   }
@@ -1583,6 +1751,416 @@
     bindClick("btnNewTariffPlan", () => openTariffModal(null));
   }
 
+
+  // --- VISTA STAMPE & REPORT UFFICIALI ---
+  function renderPrintsSectionView(container) {
+    const assocs = (state.db.Associazioni || []).slice().sort((a, b) => String(a.DENOMINAZIONE || "").localeCompare(String(b.DENOMINAZIONE || ""), "it"));
+    const persons = (state.db.Anagrafica || []).slice().sort((a, b) => String(a.COGNOME || "").localeCompare(String(b.COGNOME || ""), "it"));
+
+    const allAuths = ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].flatMap(t =>
+      (state.db[t] || []).filter(r => !r._deleted && Number(r.NUMAUTORIZZAZIONE) > 0)
+    );
+    const years = Array.from(new Set(allAuths.map(r => String(r.ANNOAUTORIZZAZIONE || "")).filter(Boolean))).sort((a, b) => Number(b) - Number(a));
+
+    container.innerHTML = `
+      <div class="stats-split">
+        <div class="panel-card">
+          <h3 class="panel-title">1. Panoramica Singolo Utilizzatore (Associazione / Privato)</h3>
+          <p class="text-sm text-muted">
+            Genera una scheda riepilogativa stampabile con tutte le autorizzazioni rilasciate, gli importi richiesti, i versamenti effettuati, eventuali ritardi e lo storico dei solleciti.
+          </p>
+          <div class="grid-2">
+            <div class="field span-2">
+              <label for="rep_subject_select">Seleziona Associazione o Persona Fisica</label>
+              <select id="rep_subject_select">
+                <optgroup label="Associazioni ed Enti (${assocs.length})">
+                  ${assocs.map(a => `<option value="Associazioni:${a.ID}">${esc(a.DENOMINAZIONE)} (P.IVA ${esc(a.PIVA || "—")})</option>`).join("")}
+                </optgroup>
+                <optgroup label="Persone Fisiche (${persons.length})">
+                  ${persons.map(p => `<option value="Anagrafica:${p.IDANAG}">${esc(p.COGNOME)} (C.F. ${esc(p.CFPERSONA || "—")})</option>`).join("")}
+                </optgroup>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep_subject_year">Anno di riferimento</label>
+              <select id="rep_subject_year">
+                <option value="ALL">Tutti gli anni</option>
+                ${years.map(y => `<option value="${y}">Anno ${y}</option>`).join("")}
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button type="button" class="btn btn-primary" id="btnPrintUserOverview" style="width:100%;">🖨 Stampa Panoramica Utilizzatore</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h3 class="panel-title">2. Riepilogo Solleciti &amp; Morosità</h3>
+          <p class="text-sm text-muted">
+            Stampa l'elenco delle autorizzazioni non ancora saldate (con evidenza di quelle scadute) e tutti i solleciti inviati (data, protocollo, modalità).
+          </p>
+          <div class="grid-2">
+            <div class="field">
+              <label for="rep_sol_year">Anno</label>
+              <select id="rep_sol_year">
+                <option value="ALL">Tutti gli anni</option>
+                ${years.map(y => `<option value="${y}">Anno ${y}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field">
+              <label for="rep_sol_fac">Struttura</label>
+              <select id="rep_sol_fac">
+                <option value="ALL">Tutte le strutture</option>
+                <option value="Prenotazioni">Forum San Martino</option>
+                <option value="Prenotazioni_CASA">Centro C.A.S.A. Beverare</option>
+                <option value="Prenotazioni_SALA">Sala Civica Capoluogo</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:14px;">
+            <button type="button" class="btn btn-primary" id="btnPrintRemindersSummary">🖨 Stampa Riepilogo Solleciti e Morosità</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h3 class="panel-title">3. Registro Cronologico Autorizzazioni Rilasciate</h3>
+            <p class="text-sm text-muted">Stampa il registro ufficiale delle autorizzazioni per anno e struttura.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="rep_reg_year" style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+              <option value="ALL">Tutti gli anni</option>
+              ${years.map(y => `<option value="${y}">Anno ${y}</option>`).join("")}
+            </select>
+            <select id="rep_reg_fac" style="padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px;">
+              <option value="ALL">Tutte le strutture</option>
+              <option value="Prenotazioni">Forum San Martino</option>
+              <option value="Prenotazioni_CASA">Centro C.A.S.A. Beverare</option>
+              <option value="Prenotazioni_SALA">Sala Civica Capoluogo</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="btnPrintAuthRegister">🖨 Stampa Registro Autorizzazioni</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindClick("btnPrintUserOverview", () => {
+      const val = document.getElementById("rep_subject_select").value;
+      if (!val) return alert("Seleziona un utilizzatore.");
+      const [tbl, idStr] = val.split(":");
+      const yr = document.getElementById("rep_subject_year").value;
+      printUserOverviewReport(tbl, Number(idStr), yr);
+    });
+
+    bindClick("btnPrintRemindersSummary", () => {
+      const yr = document.getElementById("rep_sol_year").value;
+      const fac = document.getElementById("rep_sol_fac").value;
+      printRemindersSummaryReport(yr, fac);
+    });
+
+    bindClick("btnPrintAuthRegister", () => {
+      const yr = document.getElementById("rep_reg_year").value;
+      const fac = document.getElementById("rep_reg_fac").value;
+      printAuthRegisterReport(yr, fac);
+    });
+  }
+
+  function printUserOverviewReport(tableName, id, yearFilter = "ALL") {
+    const isAssoc = tableName === "Associazioni";
+    const key = isAssoc ? "ID" : "IDANAG";
+    const subject = (state.db[tableName] || []).find(x => Number(x[key]) === Number(id));
+    if (!subject) return alert("Soggetto non trovato.");
+
+    let auths = findSubjectAuthorizations(tableName, subject);
+    if (yearFilter !== "ALL") {
+      auths = auths.filter(a => String(a.ANNOAUTORIZZAZIONE) === String(yearFilter));
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const activeAuths = auths.filter(a => !a.ANNULLATO);
+    const totRichiesto = activeAuths.reduce((s, a) => s + (Number(a.DAPAGARE) || 0), 0);
+    const totPagato = activeAuths.filter(a => a.PAGATO).reduce((s, a) => s + (Number(a.IMPORTOPAGATO) || Number(a.DAPAGARE) || 0), 0);
+    const totDaPagare = Math.max(0, totRichiesto - totPagato);
+    const scaduteCount = activeAuths.filter(a => !a.PAGATO && !a.GRATUITO && (Number(a.DAPAGARE) || 0) > 0 && toIsoDateInput(a.AL || a.DAL) < todayIso).length;
+    const allSolleciti = activeAuths.flatMap(a => (Array.isArray(a._solleciti) ? a._solleciti : []).map(s => ({
+      ...s,
+      atto: `${a.NUMAUTORIZZAZIONE}${FACILITIES[a._table].codeSuffix}/${a.ANNOAUTORIZZAZIONE}`
+    })));
+
+    const titleName = isAssoc ? subject.DENOMINAZIONE : subject.COGNOME;
+    const subInfo = isAssoc
+      ? `P.IVA: ${subject.PIVA || "—"} · C.F.: ${subject.CF || "—"} · Sede: ${subject.CITTAASSOCIAZIONE || "—"}`
+      : `C.F.: ${subject.CFPERSONA || "—"} · Residenza: ${subject.CITTAPERSONA || "—"}`;
+
+    const html = `
+      <div class="a4-page a4-page-last">
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-title">PANORAMICA UTILIZZATORE SALE COMUNALI</div>
+        <div class="a4-num-line">${esc(titleName)} ${yearFilter !== "ALL" ? "· ANNO " + esc(yearFilter) : "· STORICO COMPLETO"}</div>
+
+        <div class="a4-boxed-section">
+          <div class="a4-section-title">DATI ANAGRAFICI</div>
+          <div style="font-size:9.5pt;">${esc(subInfo)} · Contatti: ${esc(isAssoc ? (subject.MAIL || subject.TELEFONO || "—") : (subject.MAILPRIVATO || subject.CELLULARE || "—"))}</div>
+        </div>
+
+        <div class="a4-tariff-bar">
+          <div class="a4-tariff-cell"><span>AUTORIZZAZIONI ATTIVE</span><strong>${activeAuths.length}</strong></div>
+          <div class="a4-tariff-cell"><span>TOTALE RICHIESTO</span><strong>${fmtEur(totRichiesto)}</strong></div>
+          <div class="a4-tariff-cell"><span>TOTALE PAGATO</span><strong>${fmtEur(totPagato)}</strong></div>
+          <div class="a4-tariff-cell"><span>RESIDUO / RITARDI</span><strong>${fmtEur(totDaPagare)} (${scaduteCount} scad.)</strong></div>
+        </div>
+
+        <div class="a4-section-title">ELENCO AUTORIZZAZIONI E SITUAZIONE VERSAMENTI</div>
+        <table class="a4-cost-table">
+          <thead>
+            <tr>
+              <th>Atto</th>
+              <th>Struttura</th>
+              <th>Periodo</th>
+              <th>Evento</th>
+              <th>Richiesto</th>
+              <th>Stato Pagamento</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${auths.map(a => {
+              const fac = FACILITIES[a._table];
+              const isOverdue = !a.ANNULLATO && !a.PAGATO && !a.GRATUITO && (Number(a.DAPAGARE) || 0) > 0 && toIsoDateInput(a.AL || a.DAL) < todayIso;
+              const stLabel = a.ANNULLATO
+                ? "ANNULLATA"
+                : a.GRATUITO
+                  ? "Gratuito"
+                  : a.PAGATO
+                    ? `Pagato il ${fmtDateIt(a.DATAPAGATO)} (${fmtEur(a.IMPORTOPAGATO || a.DAPAGARE)})`
+                    : isOverdue
+                      ? "SCADUTO / IN RITARDO"
+                      : "Da pagare";
+              return `
+                <tr>
+                  <td><strong>${a.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${a.ANNOAUTORIZZAZIONE}</strong></td>
+                  <td>${esc(fac.shortName)}</td>
+                  <td>${fmtDateIt(a.DAL)}${a.AL && a.AL !== a.DAL ? " → " + fmtDateIt(a.AL) : ""}</td>
+                  <td>${esc(a.RICHIESTA || "—")}</td>
+                  <td style="text-align:right;">${a.GRATUITO ? "€ 0,00" : fmtEur(a.DAPAGARE)}</td>
+                  <td><strong>${stLabel}</strong></td>
+                </tr>
+              `;
+            }).join("") || `<tr><td colspan="6">Nessuna autorizzazione registrata per questo soggetto.</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="a4-section-title" style="margin-top:10px;">STORICO SOLLECITI DI PAGAMENTO (${allSolleciti.length})</div>
+        <table class="a4-cost-table">
+          <thead>
+            <tr>
+              <th>Atto</th>
+              <th>Data Sollecito</th>
+              <th>N. Protocollo</th>
+              <th>Modalità</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${allSolleciti.map(s => `
+              <tr>
+                <td><strong>${esc(s.atto)}</strong></td>
+                <td>${fmtDateIt(s.data)}</td>
+                <td>${esc(s.prot || "—")}</td>
+                <td>${esc(s.modalita || "—")}</td>
+              </tr>
+            `).join("") || `<tr><td colspan="4">Nessun sollecito di pagamento registrato.</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="a4-sign-row" style="margin-top:20px;">
+          <div>Data stampa: ${new Date().toLocaleDateString("it-IT")}</div>
+          <div><strong>Ufficio Segreteria · Comune di San Martino di Venezze</strong></div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("printModalTitle").textContent = "PANORAMICA UTILIZZATORE";
+    document.getElementById("printSheetContent").innerHTML = html;
+    document.getElementById("printModal").classList.remove("hidden");
+  }
+
+  function printRemindersSummaryReport(yearFilter = "ALL", facFilter = "ALL") {
+    const tables = facFilter === "ALL" ? ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"] : [facFilter];
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    const rows = tables.flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && !r.ANNULLATO && Number(r.NUMAUTORIZZAZIONE) > 0 && !r.GRATUITO && (!r.PAGATO || (Array.isArray(r._solleciti) && r._solleciti.length > 0)))
+        .filter(r => yearFilter === "ALL" || String(r.ANNOAUTORIZZAZIONE) === String(yearFilter))
+        .map(r => ({ ...r, _table: tbl }))
+    ).sort((a, b) => (Number(b.ANNOAUTORIZZAZIONE) - Number(a.ANNOAUTORIZZAZIONE)) || (Number(b.NUMAUTORIZZAZIONE) - Number(a.NUMAUTORIZZAZIONE)));
+
+    const html = `
+      <div class="a4-page a4-page-last">
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-title">RIEPILOGO PAGAMENTI IN SOSPESO E SOLLECITI</div>
+        <div class="a4-num-line">${facFilter === "ALL" ? "TUTTE LE STRUTTURE" : FACILITIES[facFilter].name.toUpperCase()} ${yearFilter !== "ALL" ? "· ANNO " + esc(yearFilter) : ""}</div>
+
+        <table class="a4-cost-table">
+          <thead>
+            <tr>
+              <th>Atto</th>
+              <th>Struttura</th>
+              <th>Soggetto</th>
+              <th>Evento / Data</th>
+              <th>Importo</th>
+              <th>Stato</th>
+              <th>Solleciti Inviati</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => {
+              const fac = FACILITIES[r._table];
+              const isOverdue = !r.PAGATO && toIsoDateInput(r.AL || r.DAL) < todayIso;
+              const sols = Array.isArray(r._solleciti) ? r._solleciti : [];
+              const solTxt = sols.map(s => `${s.modalita} del ${fmtDateIt(s.data)}${s.prot ? " (Prot. " + s.prot + ")" : ""}`).join("; ") || "—";
+              return `
+                <tr>
+                  <td><strong>${r.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${r.ANNOAUTORIZZAZIONE}</strong></td>
+                  <td>${esc(fac.shortName)}</td>
+                  <td>${esc(r.ASSOCIAZIONE || r.RICHIEDENTE || "—")}</td>
+                  <td>${fmtDateIt(r.DAL)}</td>
+                  <td style="text-align:right;"><strong>${fmtEur(r.DAPAGARE)}</strong></td>
+                  <td><strong>${r.PAGATO ? "Pagato" : isOverdue ? "SCADUTO" : "Da pagare"}</strong></td>
+                  <td>${esc(solTxt)}</td>
+                </tr>
+              `;
+            }).join("") || `<tr><td colspan="7">Nessuna posizione aperta o sollecitata trovata.</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="a4-sign-row" style="margin-top:20px;">
+          <div>Data stampa: ${new Date().toLocaleDateString("it-IT")}</div>
+          <div><strong>Ufficio Segreteria · Comune di San Martino di Venezze</strong></div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("printModalTitle").textContent = "RIEPILOGO SOLLECITI";
+    document.getElementById("printSheetContent").innerHTML = html;
+    document.getElementById("printModal").classList.remove("hidden");
+  }
+
+  function printAuthRegisterReport(yearFilter = "ALL", facFilter = "ALL") {
+    const tables = facFilter === "ALL" ? ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"] : [facFilter];
+    const rows = tables.flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && Number(r.NUMAUTORIZZAZIONE) > 0)
+        .filter(r => yearFilter === "ALL" || String(r.ANNOAUTORIZZAZIONE) === String(yearFilter))
+        .map(r => ({ ...r, _table: tbl }))
+    ).sort((a, b) => (Number(a.ANNOAUTORIZZAZIONE) - Number(b.ANNOAUTORIZZAZIONE)) || (Number(a.NUMAUTORIZZAZIONE) - Number(b.NUMAUTORIZZAZIONE)));
+
+    const html = `
+      <div class="a4-page a4-page-last">
+        <img src="${window.SPAZI_SEED.headerImage}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
+        <div class="a4-title">REGISTRO AUTORIZZAZIONI UTILIZZO SALE COMUNALI</div>
+        <div class="a4-num-line">${facFilter === "ALL" ? "TUTTE LE STRUTTURE" : FACILITIES[facFilter].name.toUpperCase()} ${yearFilter !== "ALL" ? "· ANNO " + esc(yearFilter) : ""}</div>
+
+        <table class="a4-cost-table">
+          <thead>
+            <tr>
+              <th>Atto N.</th>
+              <th>Data Atto</th>
+              <th>Struttura</th>
+              <th>Richiedente / Associazione</th>
+              <th>Periodo</th>
+              <th>Importo</th>
+              <th>Stato</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => {
+              const fac = FACILITIES[r._table];
+              return `
+                <tr>
+                  <td><strong>${r.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${r.ANNOAUTORIZZAZIONE}</strong></td>
+                  <td>${fmtDateIt(r.DATAAUTORIZZAZIONE)}</td>
+                  <td>${esc(fac.shortName)}</td>
+                  <td>${esc(r.ASSOCIAZIONE || r.RICHIEDENTE || "—")}</td>
+                  <td>${fmtDateIt(r.DAL)}</td>
+                  <td style="text-align:right;">${r.GRATUITO ? "Gratuito" : fmtEur(r.DAPAGARE)}</td>
+                  <td>${r.ANNULLATO ? "ANNULLATA" : r.PAGATO ? "Pagato" : r.GRATUITO ? "Esente" : "Da pagare"}</td>
+                </tr>
+              `;
+            }).join("") || `<tr><td colspan="7">Nessuna autorizzazione trovata.</td></tr>`}
+          </tbody>
+        </table>
+
+        <div class="a4-sign-row" style="margin-top:20px;">
+          <div>Data stampa: ${new Date().toLocaleDateString("it-IT")}</div>
+          <div><strong>Ufficio Segreteria · Comune di San Martino di Venezze</strong></div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("printModalTitle").textContent = "REGISTRO AUTORIZZAZIONI";
+    document.getElementById("printSheetContent").innerHTML = html;
+    document.getElementById("printModal").classList.remove("hidden");
+  }
+
+  // --- CONTROLLO DUPLICATI ARCHIVIO ---
+  function findArchiveDuplicates() {
+    const issues = [];
+
+    // 1. Persone Fisiche duplicate (stesso CF o stesso Nome e Cognome)
+    const seenPersonCF = new Map();
+    const seenPersonName = new Map();
+    (state.db.Anagrafica || []).forEach(p => {
+      const cf = String(p.CFPERSONA || "").trim().toUpperCase();
+      const nm = String(p.COGNOME || "").trim().toLowerCase();
+      if (cf) {
+        if (seenPersonCF.has(cf)) issues.push(`Persona fisica duplicata per C.F. ${cf}: "${p.COGNOME}"`);
+        else seenPersonCF.set(cf, p);
+      }
+      if (nm) {
+        if (seenPersonName.has(nm)) issues.push(`Persona fisica duplicata per nominativo: "${p.COGNOME}"`);
+        else seenPersonName.set(nm, p);
+      }
+    });
+
+    // 2. Associazioni duplicate (stessa P.IVA o Denominazione)
+    const seenAssocPiva = new Map();
+    const seenAssocName = new Map();
+    (state.db.Associazioni || []).forEach(a => {
+      const piva = String(a.PIVA || "").trim().toUpperCase();
+      const nm = String(a.DENOMINAZIONE || "").trim().toLowerCase();
+      if (piva) {
+        if (seenAssocPiva.has(piva)) issues.push(`Associazione duplicata per P.IVA ${piva}: "${a.DENOMINAZIONE}"`);
+        else seenAssocPiva.set(piva, a);
+      }
+      if (nm) {
+        if (seenAssocName.has(nm)) issues.push(`Associazione duplicata per denominazione: "${a.DENOMINAZIONE}"`);
+        else seenAssocName.set(nm, a);
+      }
+    });
+
+    // 3. Numeri autorizzazione duplicati nella stessa struttura/anno
+    ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].forEach(tbl => {
+      const fac = FACILITIES[tbl];
+      const seenAuth = new Set();
+      (state.db[tbl] || []).forEach(r => {
+        if (r._deleted) return;
+        const num = Number(r.NUMAUTORIZZAZIONE) || 0;
+        if (num > 0) {
+          const key = fac.annualReset ? `${r.ANNOAUTORIZZAZIONE}-${num}` : `${num}`;
+          if (seenAuth.has(key)) {
+            issues.push(`Numero autorizzazione duplicato in ${fac.shortName}: n. ${num}${fac.codeSuffix}/${r.ANNOAUTORIZZAZIONE}`);
+          } else {
+            seenAuth.add(key);
+          }
+        }
+      });
+    });
+
+    return issues;
+  }
+
   // --- VISTA 5: IMPOSTAZIONI CARTELLA & FILE CONDIVISO ---
   function renderSettingsView(container) {
     const settings = getArchiveSettings();
@@ -1644,9 +2222,11 @@
 
           <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-secondary" id="settingsCheckDupsBtn">🔍 Controlla Duplicati Archivio</button>
             <button type="button" class="btn btn-sm btn-ghost" id="settingsExportCsvBtn">📊 Scarica Tabella Excel (.csv)</button>
             <button type="button" class="btn btn-sm btn-ghost" id="settingsBackupCopyBtn">↓ Scarica Copia di Sicurezza (.json)</button>
           </div>
+          <div id="dupCheckResultBox" class="mt-12"></div>
           <div class="text-xs text-muted mt-12">
             Ultimo salvataggio locale: <strong>${fmtDateIt(state.db.meta.updatedAt)}</strong> a cura di <strong>${esc(state.db.meta.updatedBy)}</strong>.
           </div>
@@ -1678,6 +2258,16 @@
     });
     bindClick("settingsOpenNowBtn", openSharedArchiveFlow);
     bindClick("settingsSaveNowBtn", saveAndCloseSharedArchive);
+    bindClick("settingsCheckDupsBtn", () => {
+      const dups = findArchiveDuplicates();
+      const box = document.getElementById("dupCheckResultBox");
+      if (!box) return;
+      if (!dups.length) {
+        box.innerHTML = `<div class="badge badge-issued">✓ Nessun duplicato trovato in anagrafiche o numerazione autorizzazioni.</div>`;
+      } else {
+        box.innerHTML = `<div class="fieldset-box danger-box"><strong class="text-danger">Trovate ${dups.length} anomalie/duplicati:</strong><ul class="text-xs" style="margin:6px 0 0; padding-left:16px;">${dups.map(d => `<li>${esc(d)}</li>`).join("")}</ul></div>`;
+      }
+    });
     bindClick("settingsExportCsvBtn", exportCsvReport);
     bindClick("settingsBackupCopyBtn", exportFullJson);
   }
@@ -2031,7 +2621,74 @@
     toast(`Autorizzazione ${numAct} eliminata. Statistiche e numerazione aggiornate.`);
   }
 
-  function savePractice(issueAuthorization) {
+  function findScheduleOverlaps(tableName, row) {
+    const start1 = toIsoDateInput(row.DAL);
+    const end1 = toIsoDateInput(row.AL || row.DAL);
+    if (!start1) return [];
+
+    const toMins = t => {
+      if (!t || !String(t).includes(":")) return null;
+      const [hh, mm] = String(t).split(":").map(Number);
+      return hh * 60 + (mm || 0);
+    };
+    const s1m = toMins(row.DAORA);
+    const e1m = toMins(row.AORA);
+
+    const timesOverlap = (da2, a2) => {
+      if (s1m == null || e1m == null) return true;
+      const s2m = toMins(da2);
+      const e2m = toMins(a2);
+      if (s2m == null || e2m == null) return true;
+      return s1m < e2m && e1m > s2m;
+    };
+
+    const conflicts = [];
+
+    // 1. Controlla BlocchiCalendario (Indisponibilità, Amministrazione, Prenotazioni dirette)
+    (state.db.BlocchiCalendario || []).forEach(b => {
+      if (b._deleted || b.struttura !== tableName) return;
+      const start2 = toIsoDateInput(b.DAL);
+      const end2 = toIsoDateInput(b.AL || b.DAL);
+      if (!start2) return;
+      if (start1 <= end2 && end1 >= start2 && timesOverlap(b.DAORA, b.AORA)) {
+        const tipoLbl = b.tipo === "INDISPONIBILITA"
+          ? "Indisponibilità struttura"
+          : b.tipo === "AMMINISTRAZIONE"
+            ? "Attività Amministrazione"
+            : "Prenotazione diretta";
+        conflicts.push({
+          kind: tipoLbl,
+          title: b.titolo || "—",
+          period: `${fmtDateIt(start2)}${end2 !== start2 ? " → " + fmtDateIt(end2) : ""} (${b.DAORA || "00:00"}-${b.AORA || "23:59"})`,
+          note: b.note || ""
+        });
+      }
+    });
+
+    // 2. Controlla altre pratiche/autorizzazioni nella stessa struttura
+    (state.db[tableName] || []).forEach(other => {
+      if (other._deleted || other.ANNULLATO) return;
+      if (Number(row.ID) > 0 && Number(other.ID) === Number(row.ID)) return;
+      const start2 = toIsoDateInput(other.DAL);
+      const end2 = toIsoDateInput(other.AL || other.DAL);
+      if (!start2) return;
+      if (start1 <= end2 && end1 >= start2 && timesOverlap(other.DAORA, other.AORA)) {
+        const fac = FACILITIES[tableName];
+        const isIss = Number(other.NUMAUTORIZZAZIONE) > 0;
+        const who = other.ASSOCIAZIONE || other.RICHIEDENTE || "Richiedente";
+        conflicts.push({
+          kind: isIss ? `Autorizzazione n. ${other.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${other.ANNOAUTORIZZAZIONE}` : `Domanda in istruttoria #${other.ID}`,
+          title: `${who}${other.RICHIESTA ? " — " + other.RICHIESTA : ""}`,
+          period: `${fmtDateIt(start2)}${end2 !== start2 ? " → " + fmtDateIt(end2) : ""} (${other.DAORA || "—"}-${other.AORA || "—"})`,
+          note: other.NOTE || ""
+        });
+      }
+    });
+
+    return conflicts;
+  }
+
+  function executeSavePractice(issueAuthorization, skipOverlapCheck = false) {
     try {
       const { tableName, row } = readPracticeForm();
       const fac = FACILITIES[tableName];
@@ -2050,6 +2707,53 @@
       }
       if (row.ANNULLATO && (!row.DATAANNULLATO || !row.MOTIVIANNULLATO)) {
         throw new Error("Per annullare un'autorizzazione è obbligatorio indicare data e motivo di annullamento.");
+      }
+
+      // Verifica sovrapposizioni prima del rilascio dell'autorizzazione
+      if (issueAuthorization && !skipOverlapCheck) {
+        const overlaps = findScheduleOverlaps(tableName, row);
+        if (overlaps.length > 0) {
+          const body = document.getElementById("overlapWarningBody");
+          if (body) {
+            body.innerHTML = `
+              <p style="margin:0 0 10px;">Per <strong>${esc(fac.name)}</strong> risultano già presenti i seguenti impegni nel periodo selezionato:</p>
+              <div class="table-wrap">
+                <table class="data-table compact-table">
+                  <thead>
+                    <tr>
+                      <th>Tipologia / Atto</th>
+                      <th>Descrizione / Soggetto</th>
+                      <th>Data e Orario</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${overlaps.map(o => `
+                      <tr>
+                        <td><strong>${esc(o.kind)}</strong></td>
+                        <td>${esc(o.title)}${o.note ? `<br><span class="text-xs text-muted">${esc(o.note)}</span>` : ""}</td>
+                        <td class="mono">${esc(o.period)}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-sm text-muted" style="margin:12px 0 0;">Come vuoi procedere?</p>
+            `;
+          }
+          const closeOv = () => document.getElementById("overlapWarningModal").classList.add("hidden");
+          document.getElementById("closeOverlapModal").onclick = closeOv;
+          document.getElementById("btnOverlapCancel").onclick = closeOv;
+          document.getElementById("btnOverlapSaveDraft").onclick = () => {
+            closeOv();
+            executeSavePractice(false, true);
+          };
+          document.getElementById("btnOverlapForceIssue").onclick = () => {
+            closeOv();
+            executeSavePractice(true, true);
+          };
+          document.getElementById("overlapWarningModal").classList.remove("hidden");
+          return;
+        }
       }
 
       const list = state.db[tableName];
@@ -2096,6 +2800,10 @@
     } catch (err) {
       alert(err.message);
     }
+  }
+
+  function savePractice(issueAuthorization) {
+    executeSavePractice(issueAuthorization, false);
   }
 
   // --- STAMPA AUTORIZZAZIONE E RICEVUTA (Fedeli ai modelli Access del Comune di San Martino di Venezze) ---
@@ -2479,7 +3187,8 @@
             state.db = incoming;
           } else {
             // Merge intelligente per chiave primaria (ID / IDANAG) mantenendo _version più alta
-            ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA", "Associazioni", "Tariffari"].forEach(tbl => {
+            if (!Array.isArray(state.db.BlocchiCalendario)) state.db.BlocchiCalendario = [];
+    ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA", "Associazioni", "Tariffari", "BlocchiCalendario"].forEach(tbl => {
               const map = new Map((state.db[tbl] || []).map(item => [Number(item.ID), item]));
               (incoming[tbl] || []).forEach(inc => {
                 const id = Number(inc.ID);
@@ -3086,11 +3795,21 @@
 
 
     bindClick("viewContainer", ev => {
+      const blockBtn = ev.target.closest("button[data-block-id]");
+      if (blockBtn) {
+        openCalBlockModal(Number(blockBtn.dataset.blockId));
+        return;
+      }
       const calBtn = ev.target.closest("button[data-cal-table]");
       if (calBtn) {
         openCalendarBookingDetail(calBtn.dataset.calTable, Number(calBtn.dataset.calId));
       }
     });
+
+    const closeBlockModal = () => document.getElementById("calBlockModal").classList.add("hidden");
+    bindClick("closeCalBlockModal", closeBlockModal);
+    bindClick("btnCancelCalBlock", closeBlockModal);
+    bindClick("btnSaveCalBlock", saveCalBlockModal);
 
     const closeCalModal = () => document.getElementById("calendarBookingModal").classList.add("hidden");
     const btnCloseCal1 = document.getElementById("closeCalendarBookingModal");
