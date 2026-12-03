@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 0.95B</div>
+        <div class="brand-version">Versione 0.96B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -500,22 +500,68 @@
                 <label for="f_RICORRENZA">Modalità di utilizzo nel periodo Dal → Al</label>
                 <select id="f_RICORRENZA">
                   <option value="CONTINUO">📅 Giorni consecutivi / periodo intero (tutti i giorni Dal → Al)</option>
-                  <option value="SETTIMANALE">🔁 Utilizzi multipli settimanali (solo nei giorni della settimana selezionati Dal → Al)</option>
+                  <option value="DATE_SPECIFICHE">🗓 Date e Orari Specifici / Ricorrenze Irregolari (settimanali, saltuarie, orari diversi)</option>
                 </select>
               </div>
 
-              <div class="fieldset-box span-4 hidden" id="f_weekdays_box" style="margin-bottom:4px; background: var(--lilac-50); border-color: var(--lilac-200);">
-                <div class="fieldset-title" style="margin-bottom:8px; color: var(--lilac-700);">Giorni della settimana autorizzati *</div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="1" /><span>Lunedì</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="2" /><span>Martedì</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="3" /><span>Mercoledì</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="4" /><span>Giovedì</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="5" /><span>Venerdì</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="6" /><span>Sabato</span></label>
-                  <label class="check-pill"><input type="checkbox" name="f_dow" value="0" /><span>Domenica</span></label>
+              <div class="fieldset-box span-4 hidden" id="f_sessions_box" style="margin-bottom:4px; background: var(--lilac-50); border-color: var(--lilac-200);">
+                <div class="fieldset-header-flex" style="margin-bottom:8px;">
+                  <span class="fieldset-title" style="margin:0; color: var(--lilac-700);">Elenco Date e Orari Specifici Autorizzati *</span>
+                  <button type="button" class="btn btn-sm btn-secondary" id="btnAddSpecificDateRow">+ Aggiungi singola data</button>
                 </div>
-                <div class="text-xs text-muted mt-8" id="f_recurrence_preview">Seleziona uno o più giorni della settimana: il calendario mostrerà l'autorizzazione solo in quei giorni e aggiornerà il numero di utilizzi.</div>
+
+                <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:10px;">
+                  <div class="text-xs text-muted" style="margin-bottom:6px;">
+                    <strong>Generatore rapido da regola settimanale</strong> (usa l'intervallo <em>Dal giorno → Al giorno</em> e l'orario base sopra, poi potrai eliminare singole date o cambiare l'orario di un giorno specifico):
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="1" /><span>Lun</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="2" /><span>Mar</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="3" /><span>Mer</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="4" /><span>Gio</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="5" /><span>Ven</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="6" /><span>Sab</span></label>
+                      <label class="check-pill"><input type="checkbox" name="f_dow" value="0" /><span>Dom</span></label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnGenerateWeeklySessions">⚡ Genera righe nel periodo</button>
+                  </div>
+
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
+                    <span class="text-xs text-muted">Modifica rapida orario per giorno:</span>
+                    <select id="f_batch_dow" style="padding:4px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px;">
+                      <option value="1">Tutti i Lunedì</option>
+                      <option value="2">Tutti i Martedì</option>
+                      <option value="3">Tutti i Mercoledì</option>
+                      <option value="4">Tutti i Giovedì</option>
+                      <option value="5">Tutti i Venerdì</option>
+                      <option value="6">Tutti i Sabati</option>
+                      <option value="0">Tutte le Domeniche</option>
+                    </select>
+                    <input type="time" id="f_batch_daora" value="10:00" style="padding:4px 6px; border:1px solid var(--border); border-radius:6px; font-size:12px;" />
+                    <span class="text-xs">→</span>
+                    <input type="time" id="f_batch_aora" value="12:00" style="padding:4px 6px; border:1px solid var(--border); border-radius:6px; font-size:12px;" />
+                    <button type="button" class="btn btn-sm btn-ghost" id="btnApplyBatchDowTime">Applica orario</button>
+                  </div>
+                </div>
+
+                <div class="table-wrap" style="max-height:240px; overflow-y:auto; background:#fff; border-radius:8px; border:1px solid var(--border);">
+                  <table class="data-table compact-table">
+                    <thead>
+                      <tr>
+                        <th>Giorno</th>
+                        <th>Data *</th>
+                        <th>Dalle ore</th>
+                        <th>Alle ore</th>
+                        <th>Fascia</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="f_sessions_tbody"></tbody>
+                  </table>
+                </div>
+
+                <div class="text-xs text-muted mt-8" id="f_recurrence_preview">Aggiungi o genera le date specifiche: il calendario, i controlli di sovrapposizione e la stampa useranno esattamente questo elenco.</div>
               </div>
 
               <div class="field">

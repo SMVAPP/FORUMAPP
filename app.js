@@ -413,7 +413,29 @@
   const DOW_FULL_NAMES = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
   const DOW_SHORT_NAMES = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 
+  function getSpecificSessions(item) {
+    if (item && item.ricorrenza === "DATE_SPECIFICHE" && Array.isArray(item.dateSpecifica)) {
+      return item.dateSpecifica.filter(s => s && toIsoDateInput(s.data));
+    }
+    return [];
+  }
+
+  function getItemTimesOnIso(item, iso) {
+    const specs = getSpecificSessions(item);
+    if (specs.length > 0) {
+      const matches = specs.filter(s => toIsoDateInput(s.data) === iso);
+      if (matches.length > 0) {
+        return { daOra: matches[0].daOra || item.DAORA || "", aOra: matches[0].aOra || item.AORA || "" };
+      }
+    }
+    return { daOra: item.DAORA || "", aOra: item.AORA || "" };
+  }
+
   function itemOccursOnIso(item, iso) {
+    const specs = getSpecificSessions(item);
+    if (specs.length > 0) {
+      return specs.some(s => toIsoDateInput(s.data) === iso);
+    }
     const start = toIsoDateInput(item.DAL);
     const end = toIsoDateInput(item.AL || item.DAL);
     if (!start || iso < start || iso > end) return false;
@@ -425,36 +447,75 @@
     return true;
   }
 
-  function itemsDatesOverlap(itemA, itemB) {
-    const sA = toIsoDateInput(itemA.DAL);
-    const eA = toIsoDateInput(itemA.AL || itemA.DAL);
-    const sB = toIsoDateInput(itemB.DAL);
-    const eB = toIsoDateInput(itemB.AL || itemB.DAL);
-    if (!sA || !sB || sA > eB || eA < sB) return false;
-
-    const recA = itemA.ricorrenza === "SETTIMANALE" && Array.isArray(itemA.giorniSettimana) && itemA.giorniSettimana.length > 0;
-    const recB = itemB.ricorrenza === "SETTIMANALE" && Array.isArray(itemB.giorniSettimana) && itemB.giorniSettimana.length > 0;
-    if (!recA && !recB) return true;
-
-    const s = sA > sB ? sA : sB;
-    const e = eA < eB ? eA : eB;
-    const [sy, sm, sd] = s.split("-").map(Number);
-    const [ey, em, ed] = e.split("-").map(Number);
+  function expandItemDatesWithTimes(item) {
+    const specs = getSpecificSessions(item);
+    if (specs.length > 0) {
+      return specs.map(s => ({
+        iso: toIsoDateInput(s.data),
+        daOra: s.daOra || item.DAORA || "",
+        aOra: s.aOra || item.AORA || ""
+      }));
+    }
+    const start = toIsoDateInput(item.DAL);
+    const end = toIsoDateInput(item.AL || item.DAL);
+    if (!start) return [];
+    const [sy, sm, sd] = start.split("-").map(Number);
+    const [ey, em, ed] = (end || start).split("-").map(Number);
     let cur = new Date(sy, sm - 1, sd);
     const last = new Date(ey, em - 1, ed);
-    const setA = recA ? new Set(itemA.giorniSettimana.map(Number)) : null;
-    const setB = recB ? new Set(itemB.giorniSettimana.map(Number)) : null;
+    const isWeekly = item.ricorrenza === "SETTIMANALE" && Array.isArray(item.giorniSettimana) && item.giorniSettimana.length > 0;
+    const allowed = isWeekly ? new Set(item.giorniSettimana.map(Number)) : null;
+    const out = [];
     let guard = 0;
     while (cur <= last && guard < 4000) {
-      const dow = cur.getDay();
-      if ((!setA || setA.has(dow)) && (!setB || setB.has(dow))) return true;
+      if (!allowed || allowed.has(cur.getDay())) {
+        const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+        out.push({ iso, daOra: item.DAORA || "", aOra: item.AORA || "" });
+      }
       cur.setDate(cur.getDate() + 1);
       guard++;
+    }
+    return out;
+  }
+
+  function itemsScheduleOverlap(itemA, itemB) {
+    const listA = expandItemDatesWithTimes(itemA);
+    const listB = expandItemDatesWithTimes(itemB);
+    if (!listA.length || !listB.length) return false;
+
+    const toMins = t => {
+      if (!t || !String(t).includes(":")) return null;
+      const [hh, mm] = String(t).split(":").map(Number);
+      return hh * 60 + (mm || 0);
+    };
+
+    const byDateB = new Map();
+    listB.forEach(b => {
+      if (!byDateB.has(b.iso)) byDateB.set(b.iso, []);
+      byDateB.get(b.iso).push(b);
+    });
+
+    for (const a of listA) {
+      const matches = byDateB.get(a.iso);
+      if (!matches) continue;
+      const s1m = toMins(a.daOra);
+      const e1m = toMins(a.aOra);
+      for (const b of matches) {
+        if (s1m == null || e1m == null) return true;
+        const s2m = toMins(b.daOra);
+        const e2m = toMins(b.aOra);
+        if (s2m == null || e2m == null) return true;
+        if (s1m < e2m && e1m > s2m) return true;
+      }
     }
     return false;
   }
 
   function formatRecurrenceBadgeText(item) {
+    const specs = getSpecificSessions(item);
+    if (specs.length > 0) {
+      return `${specs.length} date specifiche`;
+    }
     if (item.ricorrenza === "SETTIMANALE" && Array.isArray(item.giorniSettimana) && item.giorniSettimana.length > 0) {
       const order = [1, 2, 3, 4, 5, 6, 0];
       const sorted = item.giorniSettimana.map(Number).sort((a, b) => order.indexOf(a) - order.indexOf(b));
@@ -817,8 +878,9 @@
                       : "cal-pill-sala";
                   const isIssued = Number(ev.NUMAUTORIZZAZIONE) > 0;
                   const who = ev.ASSOCIAZIONE || ev.RICHIEDENTE || "Prenotazione";
-                  const timeStr = ev.DAORA ? `${ev.DAORA} ` : "";
-                  const recPrefix = ev.ricorrenza === "SETTIMANALE" ? "🔁 " : "";
+                  const dayTimes = getItemTimesOnIso(ev, c.iso);
+                  const timeStr = dayTimes.daOra ? `${dayTimes.daOra} ` : "";
+                  const recPrefix = (ev.ricorrenza === "SETTIMANALE" || ev.ricorrenza === "DATE_SPECIFICHE") ? "🗓 " : "";
                   const recDesc = formatRecurrenceBadgeText(ev);
                   return `
                     <button type="button"
@@ -916,6 +978,16 @@
         <div class="kv-item"><span>Orario</span><strong>${esc(r.DAORA || "—")} - ${esc(r.AORA || "—")}</strong></div>
         <div class="kv-item"><span>Importo da Pagare</span><strong class="mono">${r.GRATUITO ? "Gratuito" : fmtEur(r.DAPAGARE)} (${r.PAGATO ? "Pagato" : "Da pagare"})</strong></div>
         <div class="kv-item span-3"><span>Servizi e Dotazioni</span><strong>${esc(services)}</strong></div>
+        ${(() => {
+          const specs = getSpecificSessions(r);
+          if (!specs.length) return "";
+          const listTxt = specs.map(s => {
+            const [yy, mm, dd] = toIsoDateInput(s.data).split("-").map(Number);
+            const dw = DOW_SHORT_NAMES[new Date(yy, mm - 1, dd).getDay()] || "";
+            return `${dw} ${fmtDateIt(s.data)} (${s.daOra || "—"}-${s.aOra || "—"})`;
+          }).join(" · ");
+          return `<div class="kv-item span-3"><span>Calendario Date Specifiche (${specs.length})</span><strong>${esc(listTxt)}</strong></div>`;
+        })()}
         ${r.NOTE ? `<div class="kv-item span-3"><span>Note Particolari</span><strong>${esc(r.NOTE)}</strong></div>` : ""}
       </div>
     `;
@@ -2638,42 +2710,85 @@
     document.getElementById("practiceModal").classList.remove("hidden");
   }
 
+  let editingSpecificSessions = [];
+
+  function renderSpecificSessionsTable(autoUpdateCounts = true) {
+    const tbody = document.getElementById("f_sessions_tbody");
+    const prevEl = document.getElementById("f_recurrence_preview");
+    if (!tbody) return;
+
+    editingSpecificSessions.sort((a, b) => String(a.data || "").localeCompare(String(b.data || "")));
+
+    if (!editingSpecificSessions.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-xs text-muted">Nessuna data inserita. Usa <strong>⚡ Genera righe nel periodo</strong> oppure <strong>+ Aggiungi singola data</strong>.</td></tr>`;
+    } else {
+      tbody.innerHTML = editingSpecificSessions.map((s, idx) => {
+        const iso = toIsoDateInput(s.data);
+        let dowLabel = "—";
+        if (iso) {
+          const [yy, mm, dd] = iso.split("-").map(Number);
+          dowLabel = DOW_FULL_NAMES[new Date(yy, mm - 1, dd).getDay()] || "—";
+        }
+        return `
+          <tr>
+            <td><strong>${esc(dowLabel)}</strong></td>
+            <td><input type="date" data-sidx="${idx}" data-sfield="data" value="${esc(iso)}" style="padding:4px 6px; font-size:12px;" /></td>
+            <td><input type="time" data-sidx="${idx}" data-sfield="daOra" value="${esc(s.daOra || "09:00")}" style="padding:4px 6px; font-size:12px;" /></td>
+            <td><input type="time" data-sidx="${idx}" data-sfield="aOra" value="${esc(s.aOra || "12:00")}" style="padding:4px 6px; font-size:12px;" /></td>
+            <td>
+              <select data-sidx="${idx}" data-sfield="fascia" style="padding:4px 6px; font-size:12px;">
+                <option value="breve" ${s.fascia !== "giorno" ? "selected" : ""}>≤ 5 ore</option>
+                <option value="giorno" ${s.fascia === "giorno" ? "selected" : ""}>Giornata intera</option>
+              </select>
+            </td>
+            <td><button type="button" class="btn btn-sm btn-danger" data-sdel="${idx}" title="Rimuovi questa data">✕</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    tbody.querySelectorAll("input, select").forEach(el => {
+      el.addEventListener("change", e => {
+        const idx = Number(e.target.dataset.sidx);
+        const field = e.target.dataset.sfield;
+        if (editingSpecificSessions[idx]) {
+          editingSpecificSessions[idx][field] = e.target.value;
+          renderSpecificSessionsTable(true);
+        }
+      });
+    });
+
+    tbody.querySelectorAll("button[data-sdel]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.sdel);
+        editingSpecificSessions.splice(idx, 1);
+        renderSpecificSessionsTable(true);
+      });
+    });
+
+    const validDates = editingSpecificSessions.map(s => toIsoDateInput(s.data)).filter(Boolean).sort();
+    if (autoUpdateCounts && validDates.length > 0) {
+      document.getElementById("f_DAL").value = validDates[0];
+      document.getElementById("f_AL").value = validDates[validDates.length - 1];
+      document.getElementById("f_GIORNI").value = 1;
+      document.getElementById("f_PLURIUTILIZZO").value = validDates.length;
+    }
+
+    if (prevEl) {
+      prevEl.innerHTML = validDates.length > 0
+        ? `Totale: <strong>${validDates.length}</strong> date specifiche configurate (dal ${fmtDateIt(validDates[0])} al ${fmtDateIt(validDates[validDates.length - 1])}).`
+        : `Aggiungi o genera le date specifiche: il calendario, i controlli di sovrapposizione e la stampa useranno esattamente questo elenco.`;
+    }
+  }
+
   function updatePracticeRecurrenceUI(autoUpdateCounts = false) {
     const sel = document.getElementById("f_RICORRENZA");
-    const box = document.getElementById("f_weekdays_box");
+    const box = document.getElementById("f_sessions_box");
     if (!sel || !box) return;
-    const isWeekly = sel.value === "SETTIMANALE";
-    box.classList.toggle("hidden", !isWeekly);
-    if (!isWeekly) return;
-
-    const dal = document.getElementById("f_DAL").value;
-    const al = document.getElementById("f_AL").value || dal;
-    const dows = Array.from(document.querySelectorAll('input[name="f_dow"]:checked')).map(cb => Number(cb.value));
-    const prevEl = document.getElementById("f_recurrence_preview");
-
-    if (!dal || !al || al < dal || !dows.length) {
-      if (prevEl) prevEl.textContent = "Seleziona uno o più giorni della settimana e l'intervallo Dal → Al.";
-      return;
-    }
-
-    const [sy, sm, sd] = dal.split("-").map(Number);
-    const [ey, em, ed] = al.split("-").map(Number);
-    let cur = new Date(sy, sm - 1, sd);
-    const last = new Date(ey, em - 1, ed);
-    const allowed = new Set(dows);
-    let count = 0;
-    let guard = 0;
-    while (cur <= last && guard < 4000) {
-      if (allowed.has(cur.getDay())) count++;
-      cur.setDate(cur.getDate() + 1);
-      guard++;
-    }
-    if (autoUpdateCounts && count > 0) {
-      document.getElementById("f_GIORNI").value = 1;
-      document.getElementById("f_PLURIUTILIZZO").value = count;
-    }
-    if (prevEl) {
-      prevEl.innerHTML = `Nel periodo dal ${fmtDateIt(dal)} al ${fmtDateIt(al)} ricadono <strong>${count}</strong> date nei giorni selezionati (il calendario mostrerà l'autorizzazione solo in queste date).`;
+    const isSpec = sel.value === "DATE_SPECIFICHE";
+    box.classList.toggle("hidden", !isSpec);
+    if (isSpec) {
+      renderSpecificSessionsTable(autoUpdateCounts);
     }
   }
 
@@ -2737,13 +2852,21 @@
     });
 
     const fRicEl = document.getElementById("f_RICORRENZA");
-    if (fRicEl) {
-      fRicEl.value = r.ricorrenza === "SETTIMANALE" ? "SETTIMANALE" : "CONTINUO";
+    editingSpecificSessions = [];
+    if (r.ricorrenza === "DATE_SPECIFICHE" && Array.isArray(r.dateSpecifica)) {
+      editingSpecificSessions = JSON.parse(JSON.stringify(r.dateSpecifica));
+    } else if (r.ricorrenza === "SETTIMANALE" && Array.isArray(r.giorniSettimana) && r.giorniSettimana.length > 0) {
+      editingSpecificSessions = expandItemDatesWithTimes(r).map(x => ({
+        data: x.iso,
+        daOra: x.daOra || "09:00",
+        aOra: x.aOra || "12:00",
+        fascia: r._durataBreve === false ? "giorno" : "breve"
+      }));
     }
-    const rDows = Array.isArray(r.giorniSettimana) ? r.giorniSettimana.map(Number) : [];
-    document.querySelectorAll('input[name="f_dow"]').forEach(cb => {
-      cb.checked = rDows.includes(Number(cb.value));
-    });
+    if (fRicEl) {
+      fRicEl.value = (r.ricorrenza === "DATE_SPECIFICHE" || r.ricorrenza === "SETTIMANALE") ? "DATE_SPECIFICHE" : "CONTINUO";
+    }
+    document.querySelectorAll('input[name="f_dow"]').forEach(cb => { cb.checked = false; });
     updatePracticeRecurrenceUI(false);
 
     updateFacilitySpecificFields(tableName);
@@ -2823,8 +2946,13 @@
       DAL: document.getElementById("f_DAL").value,
       AL: document.getElementById("f_AL").value,
       ricorrenza: document.getElementById("f_RICORRENZA") ? document.getElementById("f_RICORRENZA").value : "CONTINUO",
-      giorniSettimana: (document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "SETTIMANALE")
-        ? Array.from(document.querySelectorAll('input[name="f_dow"]:checked')).map(cb => Number(cb.value))
+      dateSpecifica: (document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "DATE_SPECIFICHE")
+        ? editingSpecificSessions.filter(s => s && toIsoDateInput(s.data)).map(s => ({
+            data: toIsoDateInput(s.data),
+            daOra: s.daOra || "",
+            aOra: s.aOra || "",
+            fascia: s.fascia === "giorno" ? "giorno" : "breve"
+          }))
         : [],
       GIORNI: Math.max(1, Number(document.getElementById("f_GIORNI").value) || 1),
       PLURIUTILIZZO: Math.max(1, Number(document.getElementById("f_PLURIUTILIZZO").value) || 1),
@@ -2887,7 +3015,16 @@
       if (!line) throw new Error("Seleziona una categoria tariffaria valida.");
 
       const shortUse = row._durataBreve;
-      const baseCost = computeBaseRate(line, row.LOCALE, shortUse, row.GIORNI, row.PLURIUTILIZZO, row.RISCALDAMENTO);
+      let baseCost = 0;
+      const specs = getSpecificSessions(row);
+      if (specs.length > 0 && line.Unita !== "coppia utilizzi") {
+        baseCost = specs.reduce((acc, s) => {
+          const isShort = s.fascia ? (s.fascia !== "giorno") : shortUse;
+          return acc + computeBaseRate(line, row.LOCALE, isShort, 1, 1, row.RISCALDAMENTO);
+        }, 0);
+      } else {
+        baseCost = computeBaseRate(line, row.LOCALE, shortUse, row.GIORNI, row.PLURIUTILIZZO, row.RISCALDAMENTO);
+      }
       document.getElementById("f_COSTOSALA").value = baseCost.toFixed(2);
 
       const getExtra = (code, enabled, customDays = 1) => {
@@ -2943,34 +3080,17 @@
 
   function findScheduleOverlaps(tableName, row) {
     const start1 = toIsoDateInput(row.DAL);
-    const end1 = toIsoDateInput(row.AL || row.DAL);
-    if (!start1) return [];
-
-    const toMins = t => {
-      if (!t || !String(t).includes(":")) return null;
-      const [hh, mm] = String(t).split(":").map(Number);
-      return hh * 60 + (mm || 0);
-    };
-    const s1m = toMins(row.DAORA);
-    const e1m = toMins(row.AORA);
-
-    const timesOverlap = (da2, a2) => {
-      if (s1m == null || e1m == null) return true;
-      const s2m = toMins(da2);
-      const e2m = toMins(a2);
-      if (s2m == null || e2m == null) return true;
-      return s1m < e2m && e1m > s2m;
-    };
+    if (!start1 && !getSpecificSessions(row).length) return [];
 
     const conflicts = [];
 
-    // 1. Controlla BlocchiCalendario (Indisponibilità, Amministrazione, Prenotazioni dirette e ripetitive)
+    // 1. Controlla BlocchiCalendario
     (state.db.BlocchiCalendario || []).forEach(b => {
       if (b._deleted || b.struttura !== tableName) return;
       const start2 = toIsoDateInput(b.DAL);
       const end2 = toIsoDateInput(b.AL || b.DAL);
       if (!start2) return;
-      if (itemsDatesOverlap(row, b) && timesOverlap(b.DAORA, b.AORA)) {
+      if (itemsScheduleOverlap(row, b)) {
         const tipoLbl = b.tipo === "INDISPONIBILITA"
           ? "Indisponibilità struttura"
           : b.tipo === "AMMINISTRAZIONE"
@@ -2993,8 +3113,8 @@
       if (Number(row.ID) > 0 && Number(other.ID) === Number(row.ID)) return;
       const start2 = toIsoDateInput(other.DAL);
       const end2 = toIsoDateInput(other.AL || other.DAL);
-      if (!start2) return;
-      if (itemsDatesOverlap(row, other) && timesOverlap(other.DAORA, other.AORA)) {
+      if (!start2 && !getSpecificSessions(other).length) return;
+      if (itemsScheduleOverlap(row, other)) {
         const fac = FACILITIES[tableName];
         const isIss = Number(other.NUMAUTORIZZAZIONE) > 0;
         const who = other.ASSOCIAZIONE || other.RICHIEDENTE || "Richiedente";
@@ -3023,8 +3143,8 @@
       if (row.DAL && row.AL && row.AL < row.DAL) {
         throw new Error("La data finale ('Al giorno') non può precedere la data iniziale.");
       }
-      if (row.ricorrenza === "SETTIMANALE" && (!Array.isArray(row.giorniSettimana) || row.giorniSettimana.length === 0)) {
-        throw new Error("Per gli utilizzi multipli settimanali seleziona almeno un giorno della settimana nella scheda 'Date, Orari e Struttura'.");
+      if (row.ricorrenza === "DATE_SPECIFICHE" && (!Array.isArray(row.dateSpecifica) || row.dateSpecifica.length === 0)) {
+        throw new Error("Per le date specifiche inserisci o genera almeno una data nella scheda 'Date, Orari e Struttura'.");
       }
       if (row.GRATUITO && !row.MOTIVOGRATIS) {
         throw new Error("Indica il motivo della concessione gratuita nella scheda 'Decisioni Giunta & Esenzioni'.");
@@ -3196,7 +3316,16 @@
             <table class="a4-grid">
               <tr><td class="a4-lbl">Richiesta del</td><td>${fmtDateIt(r.DATADOMANDA)} ${r.PROTDOMANDA ? "· Prot. " + esc(r.PROTDOMANDA) : ""}</td></tr>
               <tr><td class="a4-lbl">GIORNI</td><td><strong>${r.GIORNI || 1}</strong> (Utilizzi: ${r.PLURIUTILIZZO || 1})</td></tr>
-              <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong>${formatRecurrenceBadgeText(r) ? " (" + esc(formatRecurrenceBadgeText(r)) + ")" : ""}</td></tr>
+              <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong>${(() => {
+                const specs = getSpecificSessions(r);
+                if (!specs.length) return formatRecurrenceBadgeText(r) ? " (" + esc(formatRecurrenceBadgeText(r)) + ")" : "";
+                const itemsTxt = specs.map(s => {
+                  const [yy, mm, dd] = toIsoDateInput(s.data).split("-").map(Number);
+                  const dw = DOW_SHORT_NAMES[new Date(yy, mm - 1, dd).getDay()] || "";
+                  return `${dw} ${fmtDateIt(s.data)} (${s.daOra || "—"}-${s.aOra || "—"})`;
+                }).join(", ");
+                return ` — Date specifiche (${specs.length}): ${esc(itemsTxt)}`;
+              })()}</td></tr>
               <tr><td class="a4-lbl">ORARIO DALLE</td><td><strong>${esc(r.DAORA || "—")}</strong> ALLE <strong>${esc(r.AORA || "—")}</strong></td></tr>
               <tr><td class="a4-lbl">EVENTO PREVISTO</td><td><strong>${esc(r.RICHIESTA || "—")}</strong></td></tr>
               <tr><td class="a4-lbl">Referente sul luogo</td><td>${esc(r.REFERENTE || r.RICHIEDENTE || "—")} ${r.QUALITA ? "- " + esc(r.QUALITA) : ""}</td></tr>
@@ -4023,11 +4152,11 @@
       toast("Associazione aggiunta in Anagrafica.");
     });
 
-    // Calcolo automatico giorni dalle date DAL - AL (o utilizzi settimanali)
+    // Calcolo automatico giorni dalle date DAL - AL (o date specifiche)
     const recalcDays = () => {
-      const isWeekly = document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "SETTIMANALE";
-      if (isWeekly) {
-        updatePracticeRecurrenceUI(true);
+      const isSpec = document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "DATE_SPECIFICHE";
+      if (isSpec) {
+        updatePracticeRecurrenceUI(false);
         return;
       }
       const d1 = document.getElementById("f_DAL").value;
@@ -4042,7 +4171,7 @@
     const fRicSel = document.getElementById("f_RICORRENZA");
     if (fRicSel) {
       fRicSel.addEventListener("change", () => {
-        if (fRicSel.value === "SETTIMANALE") {
+        if (fRicSel.value === "DATE_SPECIFICHE") {
           updatePracticeRecurrenceUI(true);
         } else {
           updatePracticeRecurrenceUI(false);
@@ -4050,8 +4179,79 @@
         }
       });
     }
-    document.querySelectorAll('input[name="f_dow"]').forEach(cb => {
-      cb.addEventListener("change", () => updatePracticeRecurrenceUI(true));
+
+    bindClick("btnAddSpecificDateRow", () => {
+      const baseDal = document.getElementById("f_DAL").value || new Date().toISOString().slice(0, 10);
+      const baseDa = document.getElementById("f_DAORA").value || "09:00";
+      const baseA = document.getElementById("f_AORA").value || "12:00";
+      const isFull = document.getElementById("f_COMPLETO").checked;
+      editingSpecificSessions.push({
+        data: baseDal,
+        daOra: baseDa,
+        aOra: baseA,
+        fascia: isFull ? "giorno" : "breve"
+      });
+      renderSpecificSessionsTable(true);
+    });
+
+    bindClick("btnGenerateWeeklySessions", () => {
+      const dal = document.getElementById("f_DAL").value;
+      const al = document.getElementById("f_AL").value || dal;
+      const dows = Array.from(document.querySelectorAll('input[name="f_dow"]:checked')).map(cb => Number(cb.value));
+      if (!dal || !al || al < dal) return alert("Imposta prima un intervallo valido 'Dal giorno' → 'Al giorno'.");
+      if (!dows.length) return alert("Spunta almeno un giorno della settimana (Lun–Dom) da generare.");
+
+      const baseDa = document.getElementById("f_DAORA").value || "09:00";
+      const baseA = document.getElementById("f_AORA").value || "12:00";
+      const isFull = document.getElementById("f_COMPLETO").checked;
+
+      const [sy, sm, sd] = dal.split("-").map(Number);
+      const [ey, em, ed] = al.split("-").map(Number);
+      let cur = new Date(sy, sm - 1, sd);
+      const last = new Date(ey, em - 1, ed);
+      const allowed = new Set(dows);
+      const existingByDate = new Map(editingSpecificSessions.map(s => [toIsoDateInput(s.data), s]));
+      let added = 0;
+      let guard = 0;
+      while (cur <= last && guard < 4000) {
+        if (allowed.has(cur.getDay())) {
+          const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+          if (!existingByDate.has(iso)) {
+            existingByDate.set(iso, {
+              data: iso,
+              daOra: baseDa,
+              aOra: baseA,
+              fascia: isFull ? "giorno" : "breve"
+            });
+            added++;
+          }
+        }
+        cur.setDate(cur.getDate() + 1);
+        guard++;
+      }
+      editingSpecificSessions = Array.from(existingByDate.values());
+      renderSpecificSessionsTable(true);
+      toast(`Generate ${added} date (totale ${editingSpecificSessions.length} date in elenco).`);
+    });
+
+    bindClick("btnApplyBatchDowTime", () => {
+      if (!editingSpecificSessions.length) return alert("Genera o aggiungi prima le date nell'elenco.");
+      const targetDow = Number(document.getElementById("f_batch_dow").value);
+      const newDa = document.getElementById("f_batch_daora").value;
+      const newA = document.getElementById("f_batch_aora").value;
+      let updated = 0;
+      editingSpecificSessions.forEach(s => {
+        const iso = toIsoDateInput(s.data);
+        if (!iso) return;
+        const [yy, mm, dd] = iso.split("-").map(Number);
+        if (new Date(yy, mm - 1, dd).getDay() === targetDow) {
+          if (newDa) s.daOra = newDa;
+          if (newA) s.aOra = newA;
+          updated++;
+        }
+      });
+      renderSpecificSessionsTable(false);
+      toast(updated > 0 ? `Aggiornato orario su ${updated} date.` : "Nessuna data corrispondente al giorno selezionato.");
     });
 
     // Ricalcolo importi live
