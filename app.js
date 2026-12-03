@@ -583,7 +583,7 @@
             <strong>⚠ ${overdueAll.length} autorizzazioni scadute e non ancora pagate</strong>
             <div class="text-xs text-muted">Eventi già conclusi con versamento ancora mancante (${fmtEur(overdueAll.reduce((s, x) => s + (Number(x.DAPAGARE) || 0), 0))}).</div>
           </div>
-          <button type="button" class="btn btn-sm btn-secondary" id="btnFilterOverdueNow">${selState === "OVERDUE" ? "Mostra tutti" : "Filtra solo scaduti"}</button>
+          <button type="button" class="btn btn-sm btn-secondary" id="calGoOverdueBtn">Apri Pagamenti →</button>
         </div>`
       : "";
 
@@ -697,6 +697,7 @@
       renderCalendarView(container);
     });
     bindClick("btnNewCalBlock", () => openCalBlockModal(null));
+    bindClick("calGoOverdueBtn", () => { state.filters.payState = "OVERDUE"; setView("pagamenti"); });
   }
 
   let activeCalendarPractice = null;
