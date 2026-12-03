@@ -299,6 +299,170 @@
     );
   }
 
+
+  function inspectDraftAnomalies(r) {
+    const anomalies = [];
+    const who = String(r.ASSOCIAZIONE || r.RICHIEDENTE || "").trim();
+    if (!who) anomalies.push("Manca sia il richiedente sia l'associazione");
+    if (!toIsoDateInput(r.DATADOMANDA)) anomalies.push("Data domanda mancante");
+    if (!String(r.PROTDOMANDA || "").trim()) anomalies.push("Protocollo domanda mancante");
+    if (!String(r.RICHIESTA || "").trim()) anomalies.push("Evento / attività non indicata");
+    const d1 = toIsoDateInput(r.DAL);
+    const d2 = toIsoDateInput(r.AL || r.DAL);
+    if (!d1) anomalies.push("Data di utilizzo ('Dal giorno') mancante");
+    if (d1 && d2 && d2 < d1) anomalies.push("Data 'Al giorno' precedente a 'Dal giorno'");
+    if ((Number(r.COSTOCALCOLATO) || 0) > 0 && !r.GRATUITO) {
+      anomalies.push(`Importo calcolato (${fmtEur(r.COSTOCALCOLATO)}) senza autorizzazione rilasciata`);
+    }
+    if (!anomalies.length) anomalies.push("Campi minimi compilati · in attesa di rilascio atto");
+    return anomalies;
+  }
+
+  function openDraftsAuditModal() {
+    const tables = ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"];
+    const drafts = tables.flatMap(tbl =>
+      (state.db[tbl] || [])
+        .filter(r => !r._deleted && !(Number(r.NUMAUTORIZZAZIONE) > 0) && !r.ANNULLATO)
+        .map(r => ({ ...r, _table: tbl }))
+    );
+
+    const bodyEl = document.getElementById("draftsAuditBody");
+    const sumEl = document.getElementById("draftsAuditSummary");
+    if (!bodyEl) return;
+
+    if (sumEl) {
+      sumEl.textContent = `Totale domande in istruttoria: ${drafts.length}`;
+    }
+
+    if (!drafts.length) {
+      bodyEl.innerHTML = `<p class="text-muted">Non ci sono domande in istruttoria da verificare.</p>`;
+      document.getElementById("draftsAuditModal").classList.remove("hidden");
+      return;
+    }
+
+    bodyEl.innerHTML = `
+      <p class="text-sm text-muted" style="margin:0 0 12px;">
+        Elenco delle domande non ancora numerate con segnalazione automatica di eventuali campi mancanti o anomalie di inserimento dell'operatore:
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID / Struttura</th>
+              <th>Richiedente / Associazione</th>
+              <th>Domanda / Periodo</th>
+              <th>Segnalazioni / Anomalie</th>
+              <th>Azioni</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${drafts.map(d => {
+              const fac = FACILITIES[d._table];
+              const issues = inspectDraftAnomalies(d);
+              const isIncomplete = !String(d.ASSOCIAZIONE || d.RICHIEDENTE || "").trim() || !toIsoDateInput(d.DAL) || !String(d.RICHIESTA || "").trim();
+              return `
+                <tr class="${isIncomplete ? "row-cancelled" : ""}">
+                  <td class="mono"><strong>#${d.ID}</strong><br><span class="text-xs text-muted">${esc(fac.shortName)}</span></td>
+                  <td>
+                    <strong>${esc(d.ASSOCIAZIONE || d.RICHIEDENTE || "— Soggetto mancante —")}</strong>
+                    ${d.ASSOCIAZIONE && d.RICHIEDENTE ? `<br><span class="text-xs text-muted">Ref: ${esc(d.RICHIEDENTE)}</span>` : ""}
+                  </td>
+                  <td>
+                    <span class="text-xs">Dom: ${fmtDateIt(d.DATADOMANDA)} · Prot: ${esc(d.PROTDOMANDA || "—")}</span><br>
+                    <span class="text-xs text-muted">Uso: ${fmtDateIt(d.DAL)}${d.AL && d.AL !== d.DAL ? " → " + fmtDateIt(d.AL) : ""} · ${esc(d.RICHIESTA || "Evento mancante")}</span>
+                  </td>
+                  <td>
+                    <ul class="text-xs" style="margin:0; padding-left:16px;">
+                      ${issues.map(it => `<li>${esc(it)}</li>`).join("")}
+                    </ul>
+                  </td>
+                  <td>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-sm btn-secondary" data-audit-edit-table="${d._table}" data-audit-edit-id="${d.ID}">Apri / Completa</button>
+                      <button type="button" class="btn btn-sm btn-danger" data-audit-del-table="${d._table}" data-audit-del-id="${d.ID}">Elimina</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    bodyEl.querySelectorAll("button[data-audit-edit-table]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("draftsAuditModal").classList.add("hidden");
+        openPracticeModal(btn.dataset.auditEditTable, Number(btn.dataset.auditEditId));
+      });
+    });
+
+    bodyEl.querySelectorAll("button[data-audit-del-table]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.auditDelTable;
+        const id = Number(btn.dataset.auditDelId);
+        deletePractice(t, id, false);
+        openDraftsAuditModal();
+      });
+    });
+
+    document.getElementById("draftsAuditModal").classList.remove("hidden");
+  }
+
+
+  const DOW_FULL_NAMES = ["Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato"];
+  const DOW_SHORT_NAMES = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+
+  function itemOccursOnIso(item, iso) {
+    const start = toIsoDateInput(item.DAL);
+    const end = toIsoDateInput(item.AL || item.DAL);
+    if (!start || iso < start || iso > end) return false;
+    if (item.ricorrenza === "SETTIMANALE" && Array.isArray(item.giorniSettimana) && item.giorniSettimana.length > 0) {
+      const [yy, mm, dd] = iso.split("-").map(Number);
+      const dow = new Date(yy, mm - 1, dd).getDay();
+      return item.giorniSettimana.map(Number).includes(dow);
+    }
+    return true;
+  }
+
+  function itemsDatesOverlap(itemA, itemB) {
+    const sA = toIsoDateInput(itemA.DAL);
+    const eA = toIsoDateInput(itemA.AL || itemA.DAL);
+    const sB = toIsoDateInput(itemB.DAL);
+    const eB = toIsoDateInput(itemB.AL || itemB.DAL);
+    if (!sA || !sB || sA > eB || eA < sB) return false;
+
+    const recA = itemA.ricorrenza === "SETTIMANALE" && Array.isArray(itemA.giorniSettimana) && itemA.giorniSettimana.length > 0;
+    const recB = itemB.ricorrenza === "SETTIMANALE" && Array.isArray(itemB.giorniSettimana) && itemB.giorniSettimana.length > 0;
+    if (!recA && !recB) return true;
+
+    const s = sA > sB ? sA : sB;
+    const e = eA < eB ? eA : eB;
+    const [sy, sm, sd] = s.split("-").map(Number);
+    const [ey, em, ed] = e.split("-").map(Number);
+    let cur = new Date(sy, sm - 1, sd);
+    const last = new Date(ey, em - 1, ed);
+    const setA = recA ? new Set(itemA.giorniSettimana.map(Number)) : null;
+    const setB = recB ? new Set(itemB.giorniSettimana.map(Number)) : null;
+    let guard = 0;
+    while (cur <= last && guard < 4000) {
+      const dow = cur.getDay();
+      if ((!setA || setA.has(dow)) && (!setB || setB.has(dow))) return true;
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    return false;
+  }
+
+  function formatRecurrenceBadgeText(item) {
+    if (item.ricorrenza === "SETTIMANALE" && Array.isArray(item.giorniSettimana) && item.giorniSettimana.length > 0) {
+      const order = [1, 2, 3, 4, 5, 6, 0];
+      const sorted = item.giorniSettimana.map(Number).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      return "ogni " + sorted.map(d => DOW_FULL_NAMES[d] || "").join(", ");
+    }
+    return "";
+  }
+
   // --- VISTA 1: DASHBOARD & STATISTICHE ---
   function renderDashboard(container) {
     updateSidebarBadges();
@@ -365,10 +529,13 @@
           <div class="kpi-value">${issued.length}</div>
           <div class="kpi-meta">${freeCount} con concessione gratuita · ${cancelled.length} annullate</div>
         </div>
-        <div class="kpi-card kpi-amber dash-clickable" data-go-view="calendario" title="Vai al Calendario Prenotazioni">
+        <div class="kpi-card kpi-amber">
           <div class="kpi-label">Domande in Istruttoria</div>
           <div class="kpi-value">${drafts.length}</div>
-          <div class="kpi-meta">In attesa di numerazione</div>
+          <div class="kpi-meta" style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-top:4px;">
+            <span>In attesa di numerazione</span>
+            <button type="button" class="btn btn-sm btn-secondary" id="btnOpenDraftsAudit">🔍 Verifica (${drafts.length})</button>
+          </div>
         </div>
         <div class="kpi-card dash-clickable" data-go-view="pagamenti" title="Vai a Pagamenti & Solleciti">
           <div class="kpi-label">Importi Richiesti</div>
@@ -497,6 +664,7 @@
       });
     });
     bindClick("dashNewPractice", () => openPracticeModal("Prenotazioni", null));
+    bindClick("btnOpenDraftsAudit", openDraftsAuditModal);
     bindClick("dashGoOverdueBtn", () => { state.filters.payState = "OVERDUE"; setView("pagamenti"); });
   }
 
@@ -567,10 +735,7 @@
       }
 
       const iso = `${cellYear}-${String(cellMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
-      const dayEvents = allEvents.filter(ev => {
-        if (ev._kind === "BLOCK") return blockOccursOnIso(ev, iso);
-        return ev._startIso && iso >= ev._startIso && iso <= (ev._endIso || ev._startIso);
-      });
+      const dayEvents = allEvents.filter(ev => itemOccursOnIso(ev, iso));
       cells.push({ iso, dayNum, outside, isToday: iso === todayIso, dayEvents });
     }
 
@@ -653,13 +818,15 @@
                   const isIssued = Number(ev.NUMAUTORIZZAZIONE) > 0;
                   const who = ev.ASSOCIAZIONE || ev.RICHIEDENTE || "Prenotazione";
                   const timeStr = ev.DAORA ? `${ev.DAORA} ` : "";
+                  const recPrefix = ev.ricorrenza === "SETTIMANALE" ? "🔁 " : "";
+                  const recDesc = formatRecurrenceBadgeText(ev);
                   return `
                     <button type="button"
                       class="cal-event-pill ${pillCls} ${isIssued ? "" : "cal-pill-draft"}"
                       data-cal-table="${ev._table}"
                       data-cal-id="${ev.ID}"
-                      title="${esc(FACILITIES[ev._table].shortName)} · ${esc(who)}${ev.RICHIESTA ? " — " + esc(ev.RICHIESTA) : ""}">
-                      ${esc(timeStr + who)}
+                      title="${esc(FACILITIES[ev._table].shortName)} · ${esc(who)}${recDesc ? " (" + esc(recDesc) + ")" : ""}${ev.RICHIESTA ? " — " + esc(ev.RICHIESTA) : ""}">
+                      ${esc(recPrefix + timeStr + who)}
                     </button>
                   `;
                 }).join("")}
@@ -698,6 +865,18 @@
     });
     bindClick("btnNewCalBlock", () => openCalBlockModal(null));
     bindClick("calGoOverdueBtn", () => { state.filters.payState = "OVERDUE"; setView("pagamenti"); });
+    container.querySelectorAll("button[data-block-id]").forEach(btn => {
+      btn.addEventListener("click", ev => {
+        ev.stopPropagation();
+        openCalBlockModal(Number(btn.dataset.blockId));
+      });
+    });
+    container.querySelectorAll("button[data-cal-table]").forEach(btn => {
+      btn.addEventListener("click", ev => {
+        ev.stopPropagation();
+        openCalendarBookingDetail(btn.dataset.calTable, Number(btn.dataset.calId));
+      });
+    });
   }
 
   let activeCalendarPractice = null;
@@ -733,7 +912,7 @@
         <div class="kv-item"><span>Stato Pratica</span><strong>${isIssued ? "Autorizzazione Rilasciata" : "In Istruttoria (Bozza)"}</strong></div>
         <div class="kv-item span-2"><span>Evento / Attività</span><strong>${esc(r.RICHIESTA || "—")}</strong></div>
         <div class="kv-item"><span>Protocollo / Data Dom.</span><strong>${esc(r.PROTDOMANDA || "—")} · ${fmtDateIt(r.DATADOMANDA)}</strong></div>
-        <div class="kv-item"><span>Periodo</span><strong>${fmtDateIt(r.DAL)} ${r.AL && r.AL !== r.DAL ? "→ " + fmtDateIt(r.AL) : ""} (${r.GIORNI || 1} gg)</strong></div>
+        <div class="kv-item"><span>Periodo</span><strong>${fmtDateIt(r.DAL)} ${r.AL && r.AL !== r.DAL ? "→ " + fmtDateIt(r.AL) : ""} ${formatRecurrenceBadgeText(r) ? "(" + esc(formatRecurrenceBadgeText(r)) + " · " + (r.PLURIUTILIZZO || 1) + " utilizzi)" : "(" + (r.GIORNI || 1) + " gg)"}</strong></div>
         <div class="kv-item"><span>Orario</span><strong>${esc(r.DAORA || "—")} - ${esc(r.AORA || "—")}</strong></div>
         <div class="kv-item"><span>Importo da Pagare</span><strong class="mono">${r.GRATUITO ? "Gratuito" : fmtEur(r.DAPAGARE)} (${r.PAGATO ? "Pagato" : "Da pagare"})</strong></div>
         <div class="kv-item span-3"><span>Servizi e Dotazioni</span><strong>${esc(services)}</strong></div>
@@ -2459,6 +2638,45 @@
     document.getElementById("practiceModal").classList.remove("hidden");
   }
 
+  function updatePracticeRecurrenceUI(autoUpdateCounts = false) {
+    const sel = document.getElementById("f_RICORRENZA");
+    const box = document.getElementById("f_weekdays_box");
+    if (!sel || !box) return;
+    const isWeekly = sel.value === "SETTIMANALE";
+    box.classList.toggle("hidden", !isWeekly);
+    if (!isWeekly) return;
+
+    const dal = document.getElementById("f_DAL").value;
+    const al = document.getElementById("f_AL").value || dal;
+    const dows = Array.from(document.querySelectorAll('input[name="f_dow"]:checked')).map(cb => Number(cb.value));
+    const prevEl = document.getElementById("f_recurrence_preview");
+
+    if (!dal || !al || al < dal || !dows.length) {
+      if (prevEl) prevEl.textContent = "Seleziona uno o più giorni della settimana e l'intervallo Dal → Al.";
+      return;
+    }
+
+    const [sy, sm, sd] = dal.split("-").map(Number);
+    const [ey, em, ed] = al.split("-").map(Number);
+    let cur = new Date(sy, sm - 1, sd);
+    const last = new Date(ey, em - 1, ed);
+    const allowed = new Set(dows);
+    let count = 0;
+    let guard = 0;
+    while (cur <= last && guard < 4000) {
+      if (allowed.has(cur.getDay())) count++;
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    if (autoUpdateCounts && count > 0) {
+      document.getElementById("f_GIORNI").value = 1;
+      document.getElementById("f_PLURIUTILIZZO").value = count;
+    }
+    if (prevEl) {
+      prevEl.innerHTML = `Nel periodo dal ${fmtDateIt(dal)} al ${fmtDateIt(al)} ricadono <strong>${count}</strong> date nei giorni selezionati (il calendario mostrerà l'autorizzazione solo in queste date).`;
+    }
+  }
+
   function populatePracticeForm(tableName, r) {
     const fac = FACILITIES[tableName];
     document.getElementById("f_id").value = r.ID || 0;
@@ -2517,6 +2735,16 @@
       const el = document.getElementById("f_" + k);
       if (el) el.checked = Boolean(r[k]);
     });
+
+    const fRicEl = document.getElementById("f_RICORRENZA");
+    if (fRicEl) {
+      fRicEl.value = r.ricorrenza === "SETTIMANALE" ? "SETTIMANALE" : "CONTINUO";
+    }
+    const rDows = Array.isArray(r.giorniSettimana) ? r.giorniSettimana.map(Number) : [];
+    document.querySelectorAll('input[name="f_dow"]').forEach(cb => {
+      cb.checked = rDows.includes(Number(cb.value));
+    });
+    updatePracticeRecurrenceUI(false);
 
     updateFacilitySpecificFields(tableName);
     populateTariffCategoryDropdown(tableName, r);
@@ -2594,6 +2822,10 @@
       REFERENTE: document.getElementById("f_REFERENTE").value.trim(),
       DAL: document.getElementById("f_DAL").value,
       AL: document.getElementById("f_AL").value,
+      ricorrenza: document.getElementById("f_RICORRENZA") ? document.getElementById("f_RICORRENZA").value : "CONTINUO",
+      giorniSettimana: (document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "SETTIMANALE")
+        ? Array.from(document.querySelectorAll('input[name="f_dow"]:checked')).map(cb => Number(cb.value))
+        : [],
       GIORNI: Math.max(1, Number(document.getElementById("f_GIORNI").value) || 1),
       PLURIUTILIZZO: Math.max(1, Number(document.getElementById("f_PLURIUTILIZZO").value) || 1),
       DAORA: document.getElementById("f_DAORA").value,
@@ -2732,22 +2964,20 @@
 
     const conflicts = [];
 
-    const DOW_NAMES = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
     // 1. Controlla BlocchiCalendario (Indisponibilità, Amministrazione, Prenotazioni dirette e ripetitive)
     (state.db.BlocchiCalendario || []).forEach(b => {
       if (b._deleted || b.struttura !== tableName) return;
       const start2 = toIsoDateInput(b.DAL);
       const end2 = toIsoDateInput(b.AL || b.DAL);
       if (!start2) return;
-      if (blockOverlapsRange(b, start1, end1) && timesOverlap(b.DAORA, b.AORA)) {
+      if (itemsDatesOverlap(row, b) && timesOverlap(b.DAORA, b.AORA)) {
         const tipoLbl = b.tipo === "INDISPONIBILITA"
           ? "Indisponibilità struttura"
           : b.tipo === "AMMINISTRAZIONE"
             ? "Attività Amministrazione"
             : "Prenotazione diretta";
-        const recDesc = (b.ricorrenza === "SETTIMANALE" && Array.isArray(b.giorniSettimana) && b.giorniSettimana.length)
-          ? ` [ogni ${b.giorniSettimana.map(d => DOW_NAMES[Number(d)] || "").join(", ")}]`
-          : "";
+        const recTxt = formatRecurrenceBadgeText(b);
+        const recDesc = recTxt ? ` [${recTxt}]` : "";
         conflicts.push({
           kind: tipoLbl + recDesc,
           title: b.titolo || "—",
@@ -2764,12 +2994,14 @@
       const start2 = toIsoDateInput(other.DAL);
       const end2 = toIsoDateInput(other.AL || other.DAL);
       if (!start2) return;
-      if (start1 <= end2 && end1 >= start2 && timesOverlap(other.DAORA, other.AORA)) {
+      if (itemsDatesOverlap(row, other) && timesOverlap(other.DAORA, other.AORA)) {
         const fac = FACILITIES[tableName];
         const isIss = Number(other.NUMAUTORIZZAZIONE) > 0;
         const who = other.ASSOCIAZIONE || other.RICHIEDENTE || "Richiedente";
+        const recTxt = formatRecurrenceBadgeText(other);
+        const recDesc = recTxt ? ` [${recTxt}]` : "";
         conflicts.push({
-          kind: isIss ? `Autorizzazione n. ${other.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${other.ANNOAUTORIZZAZIONE}` : `Domanda in istruttoria #${other.ID}`,
+          kind: (isIss ? `Autorizzazione n. ${other.NUMAUTORIZZAZIONE}${fac.codeSuffix}/${other.ANNOAUTORIZZAZIONE}` : `Domanda in istruttoria #${other.ID}`) + recDesc,
           title: `${who}${other.RICHIESTA ? " — " + other.RICHIESTA : ""}`,
           period: `${fmtDateIt(start2)}${end2 !== start2 ? " → " + fmtDateIt(end2) : ""} (${other.DAORA || "—"}-${other.AORA || "—"})`,
           note: other.NOTE || ""
@@ -2790,6 +3022,9 @@
       }
       if (row.DAL && row.AL && row.AL < row.DAL) {
         throw new Error("La data finale ('Al giorno') non può precedere la data iniziale.");
+      }
+      if (row.ricorrenza === "SETTIMANALE" && (!Array.isArray(row.giorniSettimana) || row.giorniSettimana.length === 0)) {
+        throw new Error("Per gli utilizzi multipli settimanali seleziona almeno un giorno della settimana nella scheda 'Date, Orari e Struttura'.");
       }
       if (row.GRATUITO && !row.MOTIVOGRATIS) {
         throw new Error("Indica il motivo della concessione gratuita nella scheda 'Decisioni Giunta & Esenzioni'.");
@@ -2961,7 +3196,7 @@
             <table class="a4-grid">
               <tr><td class="a4-lbl">Richiesta del</td><td>${fmtDateIt(r.DATADOMANDA)} ${r.PROTDOMANDA ? "· Prot. " + esc(r.PROTDOMANDA) : ""}</td></tr>
               <tr><td class="a4-lbl">GIORNI</td><td><strong>${r.GIORNI || 1}</strong> (Utilizzi: ${r.PLURIUTILIZZO || 1})</td></tr>
-              <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong></td></tr>
+              <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong>${formatRecurrenceBadgeText(r) ? " (" + esc(formatRecurrenceBadgeText(r)) + ")" : ""}</td></tr>
               <tr><td class="a4-lbl">ORARIO DALLE</td><td><strong>${esc(r.DAORA || "—")}</strong> ALLE <strong>${esc(r.AORA || "—")}</strong></td></tr>
               <tr><td class="a4-lbl">EVENTO PREVISTO</td><td><strong>${esc(r.RICHIESTA || "—")}</strong></td></tr>
               <tr><td class="a4-lbl">Referente sul luogo</td><td>${esc(r.REFERENTE || r.RICHIEDENTE || "—")} ${r.QUALITA ? "- " + esc(r.QUALITA) : ""}</td></tr>
@@ -3788,8 +4023,13 @@
       toast("Associazione aggiunta in Anagrafica.");
     });
 
-    // Calcolo automatico giorni dalle date DAL - AL
+    // Calcolo automatico giorni dalle date DAL - AL (o utilizzi settimanali)
     const recalcDays = () => {
+      const isWeekly = document.getElementById("f_RICORRENZA") && document.getElementById("f_RICORRENZA").value === "SETTIMANALE";
+      if (isWeekly) {
+        updatePracticeRecurrenceUI(true);
+        return;
+      }
       const d1 = document.getElementById("f_DAL").value;
       const d2 = document.getElementById("f_AL").value;
       if (d1 && d2 && d2 >= d1) {
@@ -3799,6 +4039,20 @@
     };
     document.getElementById("f_DAL").addEventListener("change", recalcDays);
     document.getElementById("f_AL").addEventListener("change", recalcDays);
+    const fRicSel = document.getElementById("f_RICORRENZA");
+    if (fRicSel) {
+      fRicSel.addEventListener("change", () => {
+        if (fRicSel.value === "SETTIMANALE") {
+          updatePracticeRecurrenceUI(true);
+        } else {
+          updatePracticeRecurrenceUI(false);
+          recalcDays();
+        }
+      });
+    }
+    document.querySelectorAll('input[name="f_dow"]').forEach(cb => {
+      cb.addEventListener("change", () => updatePracticeRecurrenceUI(true));
+    });
 
     // Ricalcolo importi live
     bindClick("btnRecalcTariff", calculateTariffIntoForm);
@@ -3966,6 +4220,11 @@
         openRegistryFormModal(regBtn.dataset.regTable, null);
       }
     });
+
+
+    const closeAuditM = () => document.getElementById("draftsAuditModal").classList.add("hidden");
+    bindClick("closeDraftsAuditModal", closeAuditM);
+    bindClick("btnCloseDraftsAuditFooter", closeAuditM);
 
     // Modale stampa
     bindClick("closePrintModal", () => document.getElementById("printModal").classList.add("hidden"));
@@ -4197,6 +4456,7 @@
   // API globale per pulsanti inline nelle tabelle
   window.SpaziApp = {
     openPaymentModal,
+    openDraftsAuditModal,
     removePaymentReminder: idx => {
       activePaymentContext.reminders.splice(idx, 1);
       renderPaymentRemindersTable();

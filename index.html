@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 0.93B</div>
+        <div class="brand-version">Versione 0.95B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -495,6 +495,29 @@
                 <label for="f_PLURIUTILIZZO">Numero utilizzi</label>
                 <input type="number" id="f_PLURIUTILIZZO" min="1" max="365" value="1" />
               </div>
+
+              <div class="field span-4">
+                <label for="f_RICORRENZA">Modalità di utilizzo nel periodo Dal → Al</label>
+                <select id="f_RICORRENZA">
+                  <option value="CONTINUO">📅 Giorni consecutivi / periodo intero (tutti i giorni Dal → Al)</option>
+                  <option value="SETTIMANALE">🔁 Utilizzi multipli settimanali (solo nei giorni della settimana selezionati Dal → Al)</option>
+                </select>
+              </div>
+
+              <div class="fieldset-box span-4 hidden" id="f_weekdays_box" style="margin-bottom:4px; background: var(--lilac-50); border-color: var(--lilac-200);">
+                <div class="fieldset-title" style="margin-bottom:8px; color: var(--lilac-700);">Giorni della settimana autorizzati *</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="1" /><span>Lunedì</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="2" /><span>Martedì</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="3" /><span>Mercoledì</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="4" /><span>Giovedì</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="5" /><span>Venerdì</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="6" /><span>Sabato</span></label>
+                  <label class="check-pill"><input type="checkbox" name="f_dow" value="0" /><span>Domenica</span></label>
+                </div>
+                <div class="text-xs text-muted mt-8" id="f_recurrence_preview">Seleziona uno o più giorni della settimana: il calendario mostrerà l'autorizzazione solo in quei giorni e aggiornerà il numero di utilizzi.</div>
+              </div>
+
               <div class="field">
                 <label for="f_DAORA">Dalle ore</label>
                 <input type="time" id="f_DAORA" />
@@ -1138,6 +1161,29 @@
           <button type="button" class="btn btn-ghost" id="btnOverlapCancel">Annulla e modifica date/orari</button>
           <button type="button" class="btn btn-secondary" id="btnOverlapSaveDraft">Salva solo come Bozza (senza rilasciare)</button>
           <button type="button" class="btn btn-danger" id="btnOverlapForceIssue">✓ Procedi comunque e Rilascia Autorizzazione</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- POPUP VERIFICA DOMANDE IN ISTRUTTORIA -->
+  <div class="modal-backdrop hidden" id="draftsAuditModal" style="z-index: 1220;">
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header" style="background: #fffbeb; border-bottom-color: #fde68a;">
+        <div>
+          <span class="modal-badge" style="background:#fef3c7; color:#92400e;">CONTROLLO QUALITÀ DATI</span>
+          <h3 class="modal-title">Verifica Domande in Istruttoria</h3>
+        </div>
+        <button type="button" class="btn-icon" id="closeDraftsAuditModal" aria-label="Chiudi">✕</button>
+      </div>
+      <div class="modal-body" id="draftsAuditBody"></div>
+      <div class="modal-footer">
+        <div class="footer-left">
+          <span class="text-xs text-muted" id="draftsAuditSummary"></span>
+        </div>
+        <div class="footer-right">
+          <button type="button" class="btn btn-ghost" id="btnCloseDraftsAuditFooter">Chiudi</button>
         </div>
       </div>
     </div>
