@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 0.91B</div>
+        <div class="brand-version">Versione 0.92B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -1065,7 +1065,27 @@
           </div>
           <div class="field field-required span-2">
             <label for="cb_titolo">Descrizione / Motivo *</label>
-            <input type="text" id="cb_titolo" placeholder="es. Elezioni amministrative, Lavori manutenzione caldaia, Consiglio Comunale..." />
+            <input type="text" id="cb_titolo" placeholder="es. Università Popolare, Elezioni amministrative, Consiglio Comunale..." />
+          </div>
+          <div class="field span-2">
+            <label for="cb_ricorrenza">Modalità calendario</label>
+            <select id="cb_ricorrenza">
+              <option value="SINGOLO">📅 Evento singolo o periodo continuativo (tutti i giorni Dal → Al)</option>
+              <option value="SETTIMANALE">🔁 Evento ripetitivo settimanale (es. ogni mercoledì Dal → Al)</option>
+            </select>
+          </div>
+          <div class="fieldset-box span-2 hidden" id="cb_weekdays_box" style="margin-bottom:0; background: var(--lilac-50); border-color: var(--lilac-200);">
+            <div class="fieldset-title" style="margin-bottom:8px; color: var(--lilac-700);">Giorni della settimana in cui si ripete *</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="1" /><span>Lunedì</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="2" /><span>Martedì</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="3" /><span>Mercoledì</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="4" /><span>Giovedì</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="5" /><span>Venerdì</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="6" /><span>Sabato</span></label>
+              <label class="check-pill"><input type="checkbox" name="cb_dow" value="0" /><span>Domenica</span></label>
+            </div>
+            <div class="text-xs text-muted mt-8" id="cb_recurrence_preview">Seleziona almeno un giorno della settimana e l'intervallo Dal → Al.</div>
           </div>
           <div class="field field-required">
             <label for="cb_dal">Dal giorno *</label>

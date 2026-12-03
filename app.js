@@ -567,7 +567,10 @@
       }
 
       const iso = `${cellYear}-${String(cellMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
-      const dayEvents = allEvents.filter(ev => ev._startIso && iso >= ev._startIso && iso <= (ev._endIso || ev._startIso));
+      const dayEvents = allEvents.filter(ev => {
+        if (ev._kind === "BLOCK") return blockOccursOnIso(ev, iso);
+        return ev._startIso && iso >= ev._startIso && iso <= (ev._endIso || ev._startIso);
+      });
       cells.push({ iso, dayNum, outside, isToday: iso === todayIso, dayEvents });
     }
 
@@ -630,7 +633,8 @@
                       : ev.tipo === "AMMINISTRAZIONE"
                         ? "cal-pill-block-amm"
                         : "cal-pill-block-pren";
-                    const prefix = ev.tipo === "INDISPONIBILITA" ? "🚫 " : ev.tipo === "AMMINISTRAZIONE" ? "🏛 " : "📌 ";
+                    const recTag = ev.ricorrenza === "SETTIMANALE" ? "🔁 " : "";
+                    const prefix = (ev.tipo === "INDISPONIBILITA" ? "🚫 " : ev.tipo === "AMMINISTRAZIONE" ? "🏛 " : "📌 ") + recTag;
                     const facShort = FACILITIES[ev.struttura]?.shortName || "";
                     return `
                       <button type="button"
@@ -744,6 +748,73 @@
 
 
 
+  function blockOccursOnIso(b, iso) {
+    const start = toIsoDateInput(b.DAL);
+    const end = toIsoDateInput(b.AL || b.DAL);
+    if (!start || iso < start || iso > end) return false;
+    if (b.ricorrenza === "SETTIMANALE" && Array.isArray(b.giorniSettimana) && b.giorniSettimana.length > 0) {
+      const [yy, mm, dd] = iso.split("-").map(Number);
+      const dow = new Date(yy, mm - 1, dd).getDay();
+      return b.giorniSettimana.map(Number).includes(dow);
+    }
+    return true;
+  }
+
+  function blockOverlapsRange(b, start1, end1) {
+    const start2 = toIsoDateInput(b.DAL);
+    const end2 = toIsoDateInput(b.AL || b.DAL);
+    if (!start2 || start1 > end2 || end1 < start2) return false;
+    if (b.ricorrenza === "SETTIMANALE" && Array.isArray(b.giorniSettimana) && b.giorniSettimana.length > 0) {
+      const s = start1 > start2 ? start1 : start2;
+      const e = end1 < end2 ? end1 : end2;
+      const [sy, sm, sd] = s.split("-").map(Number);
+      const [ey, em, ed] = e.split("-").map(Number);
+      let cur = new Date(sy, sm - 1, sd);
+      const last = new Date(ey, em - 1, ed);
+      const allowed = new Set(b.giorniSettimana.map(Number));
+      let guard = 0;
+      while (cur <= last && guard < 4000) {
+        if (allowed.has(cur.getDay())) return true;
+        cur.setDate(cur.getDate() + 1);
+        guard++;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function updateCalBlockRecurrenceUI() {
+    const recMode = document.getElementById("cb_ricorrenza").value;
+    const box = document.getElementById("cb_weekdays_box");
+    if (!box) return;
+    box.classList.toggle("hidden", recMode !== "SETTIMANALE");
+    if (recMode !== "SETTIMANALE") return;
+
+    const dal = document.getElementById("cb_dal").value;
+    const al = document.getElementById("cb_al").value || dal;
+    const dows = Array.from(document.querySelectorAll('input[name="cb_dow"]:checked')).map(cb => Number(cb.value));
+    const prevEl = document.getElementById("cb_recurrence_preview");
+    if (!prevEl) return;
+
+    if (!dal || !al || al < dal || !dows.length) {
+      prevEl.textContent = "Seleziona almeno un giorno della settimana e l'intervallo Dal → Al.";
+      return;
+    }
+    const [sy, sm, sd] = dal.split("-").map(Number);
+    const [ey, em, ed] = al.split("-").map(Number);
+    let cur = new Date(sy, sm - 1, sd);
+    const last = new Date(ey, em - 1, ed);
+    const allowed = new Set(dows);
+    let count = 0;
+    let guard = 0;
+    while (cur <= last && guard < 4000) {
+      if (allowed.has(cur.getDay())) count++;
+      cur.setDate(cur.getDate() + 1);
+      guard++;
+    }
+    prevEl.innerHTML = `Verranno evidenziate <strong>${count}</strong> date nel calendario tra il ${fmtDateIt(dal)} e il ${fmtDateIt(al)}.`;
+  }
+
   function openCalBlockModal(blockId) {
     if (!Array.isArray(state.db.BlocchiCalendario)) state.db.BlocchiCalendario = [];
     const existing = blockId != null
@@ -755,11 +826,18 @@
     document.getElementById("cb_tipo").value = existing ? existing.tipo : "INDISPONIBILITA";
     document.getElementById("cb_struttura").value = existing ? existing.struttura : (state.filters.calFacility !== "ALL" ? state.filters.calFacility : "Prenotazioni");
     document.getElementById("cb_titolo").value = existing ? (existing.titolo || "") : "";
+    document.getElementById("cb_ricorrenza").value = existing && existing.ricorrenza === "SETTIMANALE" ? "SETTIMANALE" : "SINGOLO";
     document.getElementById("cb_dal").value = existing ? toIsoDateInput(existing.DAL) : today;
     document.getElementById("cb_al").value = existing ? toIsoDateInput(existing.AL || existing.DAL) : today;
     document.getElementById("cb_daora").value = existing ? (existing.DAORA || "08:00") : "08:00";
     document.getElementById("cb_aora").value = existing ? (existing.AORA || "23:00") : "23:00";
     document.getElementById("cb_note").value = existing ? (existing.note || "") : "";
+
+    const savedDows = existing && Array.isArray(existing.giorniSettimana) ? existing.giorniSettimana.map(Number) : [];
+    document.querySelectorAll('input[name="cb_dow"]').forEach(cb => {
+      cb.checked = savedDows.includes(Number(cb.value));
+    });
+    updateCalBlockRecurrenceUI();
 
     document.getElementById("calBlockTitle").textContent = existing
       ? "Modifica Evento Calendario"
@@ -789,6 +867,10 @@
     const tipo = document.getElementById("cb_tipo").value;
     const struttura = document.getElementById("cb_struttura").value;
     const titolo = document.getElementById("cb_titolo").value.trim();
+    const ricorrenza = document.getElementById("cb_ricorrenza").value;
+    const giorniSettimana = ricorrenza === "SETTIMANALE"
+      ? Array.from(document.querySelectorAll('input[name="cb_dow"]:checked')).map(cb => Number(cb.value))
+      : [];
     const dal = document.getElementById("cb_dal").value;
     const al = document.getElementById("cb_al").value || dal;
     const daora = document.getElementById("cb_daora").value;
@@ -798,6 +880,9 @@
     if (!titolo) return alert("Inserisci la descrizione o il motivo dell'evento.");
     if (!dal) return alert("Inserisci la data iniziale.");
     if (al < dal) return alert("La data finale non può precedere la data iniziale.");
+    if (ricorrenza === "SETTIMANALE" && !giorniSettimana.length) {
+      return alert("Seleziona almeno un giorno della settimana per l'evento ripetitivo.");
+    }
 
     const idx = state.db.BlocchiCalendario.findIndex(x => Number(x.ID) === id && id > 0);
     const rec = {
@@ -806,6 +891,8 @@
       tipo,
       struttura,
       titolo,
+      ricorrenza,
+      giorniSettimana,
       DAL: dal,
       AL: al,
       DAORA: daora,
@@ -819,7 +906,7 @@
     saveDatabase("Calendario aggiornato");
     document.getElementById("calBlockModal").classList.add("hidden");
     renderCurrentView();
-    toast("Evento salvato nel calendario.");
+    toast(ricorrenza === "SETTIMANALE" ? "Evento ripetitivo salvato nel calendario." : "Evento salvato nel calendario.");
   }
 
   // --- VISTA GESTIONE PAGAMENTI & SOLLECITI ---
@@ -2644,20 +2731,24 @@
 
     const conflicts = [];
 
-    // 1. Controlla BlocchiCalendario (Indisponibilità, Amministrazione, Prenotazioni dirette)
+    const DOW_NAMES = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+    // 1. Controlla BlocchiCalendario (Indisponibilità, Amministrazione, Prenotazioni dirette e ripetitive)
     (state.db.BlocchiCalendario || []).forEach(b => {
       if (b._deleted || b.struttura !== tableName) return;
       const start2 = toIsoDateInput(b.DAL);
       const end2 = toIsoDateInput(b.AL || b.DAL);
       if (!start2) return;
-      if (start1 <= end2 && end1 >= start2 && timesOverlap(b.DAORA, b.AORA)) {
+      if (blockOverlapsRange(b, start1, end1) && timesOverlap(b.DAORA, b.AORA)) {
         const tipoLbl = b.tipo === "INDISPONIBILITA"
           ? "Indisponibilità struttura"
           : b.tipo === "AMMINISTRAZIONE"
             ? "Attività Amministrazione"
             : "Prenotazione diretta";
+        const recDesc = (b.ricorrenza === "SETTIMANALE" && Array.isArray(b.giorniSettimana) && b.giorniSettimana.length)
+          ? ` [ogni ${b.giorniSettimana.map(d => DOW_NAMES[Number(d)] || "").join(", ")}]`
+          : "";
         conflicts.push({
-          kind: tipoLbl,
+          kind: tipoLbl + recDesc,
           title: b.titolo || "—",
           period: `${fmtDateIt(start2)}${end2 !== start2 ? " → " + fmtDateIt(end2) : ""} (${b.DAORA || "00:00"}-${b.AORA || "23:59"})`,
           note: b.note || ""
@@ -3810,6 +3901,15 @@
     bindClick("closeCalBlockModal", closeBlockModal);
     bindClick("btnCancelCalBlock", closeBlockModal);
     bindClick("btnSaveCalBlock", saveCalBlockModal);
+    const selRic = document.getElementById("cb_ricorrenza");
+    if (selRic) selRic.addEventListener("change", updateCalBlockRecurrenceUI);
+    const cbDalEl = document.getElementById("cb_dal");
+    const cbAlEl = document.getElementById("cb_al");
+    if (cbDalEl) cbDalEl.addEventListener("change", updateCalBlockRecurrenceUI);
+    if (cbAlEl) cbAlEl.addEventListener("change", updateCalBlockRecurrenceUI);
+    document.querySelectorAll('input[name="cb_dow"]').forEach(cb => {
+      cb.addEventListener("change", updateCalBlockRecurrenceUI);
+    });
 
     const closeCalModal = () => document.getElementById("calendarBookingModal").classList.add("hidden");
     const btnCloseCal1 = document.getElementById("closeCalendarBookingModal");
