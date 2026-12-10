@@ -514,12 +514,29 @@
   function formatRecurrenceBadgeText(item) {
     const specs = getSpecificSessions(item);
     if (specs.length > 0) {
-      return `${specs.length} date specifiche`;
+      const sortedDates = specs.map(s => toIsoDateInput(s.data)).filter(Boolean).sort();
+      const dows = Array.from(new Set(sortedDates.map(iso => {
+        const [yy, mm, dd] = iso.split("-").map(Number);
+        return new Date(yy, mm - 1, dd).getDay();
+      })));
+      const order = [1, 2, 3, 4, 5, 6, 0];
+      dows.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+      const daysLabel = dows.length > 0 && dows.length <= 4
+        ? " (" + dows.map(d => DOW_SHORT_NAMES[d]).join(", ") + ")"
+        : "";
+      const span = sortedDates.length > 1
+        ? ` dal ${fmtDateIt(sortedDates[0])} al ${fmtDateIt(sortedDates[sortedDates.length - 1])}`
+        : sortedDates.length === 1 ? ` del ${fmtDateIt(sortedDates[0])}` : "";
+      return `${specs.length} utilizzi${daysLabel}${span}`;
     }
     if (item.ricorrenza === "SETTIMANALE" && Array.isArray(item.giorniSettimana) && item.giorniSettimana.length > 0) {
       const order = [1, 2, 3, 4, 5, 6, 0];
       const sorted = item.giorniSettimana.map(Number).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-      return "ogni " + sorted.map(d => DOW_FULL_NAMES[d] || "").join(", ");
+      const uses = Number(item.PLURIUTILIZZO) > 1 ? ` (${item.PLURIUTILIZZO} utilizzi)` : "";
+      return "ogni " + sorted.map(d => DOW_FULL_NAMES[d] || "").join(", ") + uses;
+    }
+    if (Number(item.PLURIUTILIZZO) > 1) {
+      return `${item.PLURIUTILIZZO} utilizzi nel periodo`;
     }
     return "";
   }
@@ -2500,6 +2517,242 @@
     return issues;
   }
 
+
+  // --- CONFRONTO E AGGIORNAMENTO JSON DA EXPORT EXCEL DEL VECCHIO DATABASE ---
+  let pendingExcelSync = null;
+
+  function parseDelimitedCsv(text) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (!lines.length) return [];
+    const sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ";" : ",";
+    const splitLine = line => {
+      const res = [];
+      let cur = "", inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = !inQ;
+        } else if (ch === sep && !inQ) {
+          res.push(cur.trim());
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      res.push(cur.trim());
+      return res;
+    };
+    const headers = splitLine(lines[0]).map(h => h.replace(/^\uFEFF/, "").trim());
+    return lines.slice(1).map(l => {
+      const cells = splitLine(l);
+      const obj = {};
+      headers.forEach((h, idx) => { obj[h] = cells[idx] ?? ""; });
+      return obj;
+    });
+  }
+
+  function normalizeLegacyExcelRow(raw, targetTable) {
+    const keysUpper = {};
+    Object.keys(raw || {}).forEach(k => { keysUpper[String(k).trim().toUpperCase()] = raw[k]; });
+    const getVal = (...names) => {
+      for (const n of names) {
+        if (keysUpper[n] !== undefined && keysUpper[n] !== null && String(keysUpper[n]).trim() !== "") {
+          return keysUpper[n];
+        }
+      }
+      return "";
+    };
+    const toNum = v => {
+      const s = String(v ?? "").replace(",", ".").replace(/[^\d.-]/g, "");
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
+    };
+    const toBool = v => {
+      if (typeof v === "boolean") return v;
+      const s = String(v ?? "").trim().toLowerCase();
+      return s === "true" || s === "1" || s === "vero" || s === "si" || s === "sì" || s === "-1";
+    };
+
+    const idNum = Math.round(toNum(getVal("ID", "IDPREN", "ID_PRENOTAZIONE")));
+    const numAuth = Math.round(toNum(getVal("NUMAUTORIZZAZIONE", "NUM_AUTORIZZAZIONE", "NUMERO")));
+    const yearAuth = Math.round(toNum(getVal("ANNOAUTORIZZAZIONE", "ANNO_AUTORIZZAZIONE", "ANNO"))) || new Date().getFullYear();
+    const assoc = String(getVal("ASSOCIAZIONE", "ENTE") || "").trim();
+    const req = String(getVal("RICHIEDENTE", "COGNOME", "NOMINATIVO") || "").trim();
+    const isPriv = getVal("PRIVATO") !== "" ? toBool(getVal("PRIVATO")) : !assoc;
+
+    const row = {
+      ID: idNum > 0 ? idNum : 0,
+      _version: 1,
+      PRIVATO: isPriv,
+      ASSOCIAZIONE: assoc,
+      QUALITA: String(getVal("QUALITA") || "").trim(),
+      INDIRIZZOASSOCIAZIONE: String(getVal("INDIRIZZOASSOCIAZIONE", "INDIRIZZO_ASSOCIAZIONE") || "").trim(),
+      SEDE: String(getVal("SEDE", "CITTAASSOCIAZIONE") || "").trim(),
+      MAIL_ASSOC: String(getVal("MAIL_ASSOC", "MAILASSOCIAZIONE", "MAIL") || "").trim(),
+      CF: String(getVal("CF") || "").trim().toUpperCase(),
+      PIVA: String(getVal("PIVA", "P_IVA") || "").trim(),
+      TELEFONO_ASSOC: String(getVal("TELEFONO_ASSOC", "TELEFONO") || "").trim(),
+      RICHIEDENTE: req,
+      CFRICHIEDENTE: String(getVal("CFRICHIEDENTE", "CF_RICHIEDENTE", "CFPERSONA") || "").trim().toUpperCase(),
+      INDIRIZZOPERSONA: String(getVal("INDIRIZZOPERSONA", "INDIRIZZO") || "").trim(),
+      RESIDENZA: String(getVal("RESIDENZA", "CITTAPERSONA", "COMUNE") || "").trim(),
+      CELLULARE: String(getElementSafe = getVal("CELLULARE", "TELEFONO") || "").trim(),
+      MAILPRIVATO: String(getVal("MAILPRIVATO", "EMAIL") || "").trim(),
+      LOCALE: toBool(getVal("LOCALE")),
+      DATADOMANDA: toIsoDateInput(getVal("DATADOMANDA", "DATA_DOMANDA")),
+      PROTDOMANDA: String(getVal("PROTDOMANDA", "PROTOCOLLO", "PROT") || "").trim(),
+      RICHIESTA: String(getVal("RICHIESTA", "EVENTO", "ATTIVITA", "OGGETTO") || "").trim(),
+      REFERENTE: String(getVal("REFERENTE") || "").trim(),
+      DAL: toIsoDateInput(getVal("DAL", "DATA_DAL", "DATAINIZIO")),
+      AL: toIsoDateInput(getVal("AL", "DATA_AL", "DATAFINE")),
+      GIORNI: Math.max(1, Math.round(toNum(getVal("GIORNI"))) || 1),
+      PLURIUTILIZZO: Math.max(1, Math.round(toNum(getVal("PLURIUTILIZZO", "UTILIZZI"))) || 1),
+      DAORA: String(getVal("DAORA", "DA_ORA") || "").trim(),
+      AORA: String(getVal("AORA", "A_ORA") || "").trim(),
+      COMPLETO: toBool(getVal("COMPLETO")),
+      SALA: getVal("SALA") !== "" ? toBool(getVal("SALA")) : true,
+      CUCINA: toBool(getVal("CUCINA")),
+      PULIZIASALA: toBool(getVal("PULIZIASALA")),
+      PULIZIACUCINA: toBool(getVal("PULIZIACUCINA")),
+      AUDIO: toBool(getVal("AUDIO")),
+      CAUZIONE: toBool(getVal("CAUZIONE")),
+      RISCALDAMENTO: toBool(getVal("RISCALDAMENTO")),
+      GIORNICUCINA: Math.max(0, Math.round(toNum(getVal("GIORNICUCINA")))),
+      NOTE: String(getVal("NOTE") || "").trim(),
+      COSTOSALA: toNum(getVal("COSTOSALA")),
+      COSTOPULIZIA: toNum(getVal("COSTOPULIZIA")),
+      COSTOCUCINA: toNum(getVal("COSTOCUCINA")),
+      COSTOPULIZIACUCINA: toNum(getVal("COSTOPULIZIACUCINA")),
+      COSTOAUDIO: toNum(getVal("COSTOAUDIO")),
+      COSTOCAUZIONE: toNum(getVal("COSTOCAUZIONE")),
+      PAGATO: toBool(getVal("PAGATO")),
+      DATAPAGATO: toIsoDateInput(getVal("DATAPAGATO", "DATA_PAGAMENTO")),
+      IMPORTOPAGATO: toNum(getVal("IMPORTOPAGATO")),
+      GRATUITO: toBool(getVal("GRATUITO")),
+      MOTIVOGRATIS: String(getVal("MOTIVOGRATIS") || "").trim(),
+      RETTIFICAGIUNTA: toBool(getVal("RETTIFICAGIUNTA")),
+      IMPORTODELIBERATO: toNum(getVal("IMPORTODELIBERATO")),
+      DELIBERARETTIFICA: String(getVal("DELIBERARETTIFICA") || "").trim(),
+      MOTIVORETTIFICA: String(getVal("MOTIVORETTIFICA") || "").trim(),
+      NUMAUTORIZZAZIONE: numAuth,
+      ANNOAUTORIZZAZIONE: yearAuth,
+      DATAAUTORIZZAZIONE: toIsoDateInput(getVal("DATAAUTORIZZAZIONE", "DATA_AUTORIZZAZIONE")),
+      ESITO: getVal("ESITO") !== "" ? toBool(getVal("ESITO")) : true,
+      FIRMA: String(getVal("FIRMA") || "Responsabile del Servizio - Dott. Guido Poli").trim(),
+      ANNULLATO: toBool(getVal("ANNULLATO")),
+      DATAANNULLATO: toIsoDateInput(getVal("DATAANNULLATO")),
+      MOTIVIANNULLATO: String(getVal("MOTIVIANNULLATO") || "").trim(),
+      _struttura: targetTable
+    };
+    return finalizeAmounts(row);
+  }
+
+  async function readExcelOrCsvFile(file) {
+    const name = String(file.name || "").toLowerCase();
+    if (name.endsWith(".csv")) {
+      const txt = await file.text();
+      return parseDelimitedCsv(txt);
+    }
+    if (!window.XLSX) {
+      throw new Error("Libreria lettura Excel (.xlsx) non disponibile in questa sessione: salva o esporta il file in formato .csv.");
+    }
+    const buf = await file.arrayBuffer();
+    const wb = window.XLSX.read(buf, { type: "array", cellDates: true });
+    const firstSheet = wb.SheetNames[0];
+    return window.XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: "" });
+  }
+
+  async function previewExcelArchiveSync() {
+    const fileInput = document.getElementById("excel_legacy_file");
+    const targetTable = document.getElementById("excel_target_table")?.value || "Prenotazioni";
+    const previewBox = document.getElementById("excelSyncPreviewBox");
+    const applyBtn = document.getElementById("btnApplyExcelSync");
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+      alert("Seleziona prima il file Excel (.xlsx/.xls) o CSV esportato dal vecchio database.");
+      return;
+    }
+
+    try {
+      const rawRows = await readExcelOrCsvFile(fileInput.files[0]);
+      const parsedRows = rawRows
+        .map(r => normalizeLegacyExcelRow(r, targetTable))
+        .filter(r => r.RICHIEDENTE || r.ASSOCIAZIONE || r.NUMAUTORIZZAZIONE > 0);
+
+      const existingList = state.db[targetTable] || [];
+      const byId = new Map(existingList.map(x => [Number(x.ID), x]));
+      const byAuthKey = new Map(
+        existingList
+          .filter(x => Number(x.NUMAUTORIZZAZIONE) > 0)
+          .map(x => [`${x.ANNOAUTORIZZAZIONE}-${x.NUMAUTORIZZAZIONE}`, x])
+      );
+
+      let newCount = 0;
+      let matchCount = 0;
+      const newItems = [];
+
+      parsedRows.forEach(item => {
+        const authKey = item.NUMAUTORIZZAZIONE > 0 ? `${item.ANNOAUTORIZZAZIONE}-${item.NUMAUTORIZZAZIONE}` : "";
+        const alreadyPresent = (item.ID > 0 && byId.has(item.ID)) || (authKey && byAuthKey.has(authKey));
+        if (alreadyPresent) {
+          matchCount++;
+        } else {
+          newCount++;
+          newItems.push(item);
+        }
+      });
+
+      pendingExcelSync = { targetTable, newItems, totalRead: parsedRows.length, matchCount };
+      if (applyBtn) applyBtn.disabled = newItems.length === 0;
+
+      if (previewBox) {
+        previewBox.innerHTML = `
+          <div class="fieldset-box" style="background:#fff; margin:0;">
+            <div>Righe lette dal file: <strong>${parsedRows.length}</strong> · Già presenti nel JSON: <strong>${matchCount}</strong> · <strong>Nuove da aggiungere: ${newCount}</strong></div>
+            ${newItems.length > 0
+              ? `<ul style="margin:6px 0 0; padding-left:16px; max-height:110px; overflow-y:auto;">
+                  ${newItems.slice(0, 12).map(n => `<li>Atto <strong>${n.NUMAUTORIZZAZIONE > 0 ? n.NUMAUTORIZZAZIONE + "/" + n.ANNOAUTORIZZAZIONE : "Bozza #" + n.ID}</strong> — ${esc(n.ASSOCIAZIONE || n.RICHIEDENTE)} (${fmtDateIt(n.DAL)})</li>`).join("")}
+                  ${newItems.length > 12 ? `<li>...e altre ${newItems.length - 12} nuove autorizzazioni</li>` : ""}
+                </ul>`
+              : `<div class="text-muted mt-8">Nessuna nuova autorizzazione da aggiungere: l'archivio JSON è già allineato al file selezionato.</div>`}
+          </div>
+        `;
+      }
+    } catch (err) {
+      if (previewBox) previewBox.innerHTML = `<div class="text-danger">Errore lettura file: ${esc(err?.message || err)}</div>`;
+      if (applyBtn) applyBtn.disabled = true;
+    }
+  }
+
+  function applyExcelArchiveSync() {
+    if (!pendingExcelSync || !Array.isArray(pendingExcelSync.newItems) || !pendingExcelSync.newItems.length) {
+      return;
+    }
+    const { targetTable, newItems } = pendingExcelSync;
+    const list = state.db[targetTable] || [];
+    const usedIds = new Set(list.map(x => Number(x.ID)));
+
+    newItems.forEach(item => {
+      const copy = { ...item };
+      if (!(Number(copy.ID) > 0) || usedIds.has(Number(copy.ID))) {
+        copy.ID = nextId(list, "ID");
+      }
+      usedIds.add(Number(copy.ID));
+      copy._version = 1;
+      copy._createdAt = new Date().toISOString();
+      copy._updatedAt = copy._createdAt;
+      list.push(copy);
+    });
+
+    state.db[targetTable] = list;
+    pendingExcelSync = null;
+    const applyBtn = document.getElementById("btnApplyExcelSync");
+    if (applyBtn) applyBtn.disabled = true;
+    saveDatabase(`Aggiornato da Excel (${newItems.length} atti)`);
+    renderCurrentView();
+    toast(`Aggiunte ${newItems.length} nuove autorizzazioni nell'archivio JSON. Ricorda di premere "Salva e Chiudi".`);
+  }
+
   // --- VISTA 5: IMPOSTAZIONI CARTELLA & FILE CONDIVISO ---
   function renderSettingsView(container) {
     const settings = getArchiveSettings();
@@ -2552,12 +2805,31 @@
         </div>
 
         <div class="panel-card">
-          <h3 class="panel-title">2. Come verificare che i due PC usino la stessa cartella</h3>
-          <ol class="text-sm" style="line-height:1.75; color: var(--ink-700); padding-left:18px;">
-            <li><strong>Controlla il percorso:</strong> verifica che il percorso scritto a sinistra corrisponda esattamente alla cartella aperta su entrambi i computer.</li>
-            <li><strong>All'inizio del lavoro:</strong> clicca <strong>📂 Apri Archivio</strong> in alto per caricare le ultime modifiche salvate dalla collega.</li>
-            <li><strong>Quando hai finito:</strong> clicca <strong>💾 Salva e Chiudi</strong> in alto per aggiornare direttamente <code>${esc(settings.fileName)}</code> nella cartella impostata.</li>
-          </ol>
+          <h3 class="panel-title">2. Aggiorna JSON da Export Excel (.xlsx / .csv) del Vecchio Database</h3>
+          <p class="text-sm text-muted">
+            Confronta l'archivio JSON corrente con un file Excel/CSV esportato dal vecchio database (es. <em>Prenotazioni</em>, <em>Centro C.A.S.A.</em> o <em>Sala Civica</em>) per importare le nuove autorizzazioni rilasciate nel frattempo senza sovrascrivere le modifiche più recenti già fatte nell'app.
+          </p>
+          <div class="fieldset-box" style="background: var(--lilac-50); border-color: var(--lilac-200);">
+            <div class="grid-2" style="align-items:end;">
+              <div class="field">
+                <label for="excel_target_table">Struttura di destinazione</label>
+                <select id="excel_target_table">
+                  <option value="Prenotazioni">Forum San Martino (Prenotazioni)</option>
+                  <option value="Prenotazioni_CASA">Centro C.A.S.A. Beverare (Prenotazioni_CASA)</option>
+                  <option value="Prenotazioni_SALA">Sala Civica Capoluogo (Prenotazioni_SALA)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="excel_legacy_file">File esportato dal vecchio database (.xlsx, .xls, .csv)</label>
+                <input type="file" id="excel_legacy_file" accept=".xlsx,.xls,.csv" />
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btnPreviewExcelSync">🔍 Confronta con Archivio JSON</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btnApplyExcelSync" disabled>✓ Applica Nuove Autorizzazioni al JSON</button>
+            </div>
+            <div id="excelSyncPreviewBox" class="mt-12 text-xs"></div>
+          </div>
 
           <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -2597,6 +2869,8 @@
     });
     bindClick("settingsOpenNowBtn", openSharedArchiveFlow);
     bindClick("settingsSaveNowBtn", saveAndCloseSharedArchive);
+    bindClick("btnPreviewExcelSync", previewExcelArchiveSync);
+    bindClick("btnApplyExcelSync", applyExcelArchiveSync);
     bindClick("settingsCheckDupsBtn", () => {
       const dups = findArchiveDuplicates();
       const box = document.getElementById("dupCheckResultBox");
@@ -3317,14 +3591,8 @@
               <tr><td class="a4-lbl">Richiesta del</td><td>${fmtDateIt(r.DATADOMANDA)} ${r.PROTDOMANDA ? "· Prot. " + esc(r.PROTDOMANDA) : ""}</td></tr>
               <tr><td class="a4-lbl">GIORNI</td><td><strong>${r.GIORNI || 1}</strong> (Utilizzi: ${r.PLURIUTILIZZO || 1})</td></tr>
               <tr><td class="a4-lbl">PERIODO</td><td>dal <strong>${fmtDateIt(r.DAL)}</strong> al <strong>${fmtDateIt(r.AL)}</strong>${(() => {
-                const specs = getSpecificSessions(r);
-                if (!specs.length) return formatRecurrenceBadgeText(r) ? " (" + esc(formatRecurrenceBadgeText(r)) + ")" : "";
-                const itemsTxt = specs.map(s => {
-                  const [yy, mm, dd] = toIsoDateInput(s.data).split("-").map(Number);
-                  const dw = DOW_SHORT_NAMES[new Date(yy, mm - 1, dd).getDay()] || "";
-                  return `${dw} ${fmtDateIt(s.data)} (${s.daOra || "—"}-${s.aOra || "—"})`;
-                }).join(", ");
-                return ` — Date specifiche (${specs.length}): ${esc(itemsTxt)}`;
+                const summary = formatRecurrenceBadgeText(r);
+                return summary ? `<br><span style="font-size:8.8pt; color:#334155;">Sintesi utilizzi: <strong>${esc(summary)}</strong></span>` : "";
               })()}</td></tr>
               <tr><td class="a4-lbl">ORARIO DALLE</td><td><strong>${esc(r.DAORA || "—")}</strong> ALLE <strong>${esc(r.AORA || "—")}</strong></td></tr>
               <tr><td class="a4-lbl">EVENTO PREVISTO</td><td><strong>${esc(r.RICHIESTA || "—")}</strong></td></tr>

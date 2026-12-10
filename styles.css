@@ -1435,3 +1435,11 @@ body.view-stampe { --req-bg: #eef2ff; --req-border: #6366f1; --req-ink: #3730a3;
   padding: 12px 16px;
   margin-bottom: 18px;
 }
+
+/* TEMI SPECIFICI VISITE GUIDATE SCUOLE */
+.topbar.theme-visite { background: #ecfdf5; border-bottom-color: #a7f3d0; }
+body.view-visite { --req-bg: #ecfdf5; --req-border: #10b981; --req-ink: #065f46; }
+.topbar.theme-scuolabus { background: #fffbeb; border-bottom-color: #fde68a; }
+body.view-scuolabus { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #92400e; }
+.topbar.theme-scuole { background: #f0f9ff; border-bottom-color: #bae6fd; }
+body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
