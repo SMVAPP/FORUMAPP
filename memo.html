@@ -116,6 +116,32 @@
       color: var(--text);
     }
 
+    .bell-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 9px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .bell-btn.has-alerts {
+      border-color: var(--red);
+      background: rgba(239, 83, 80, 0.14);
+      color: #ff8a80;
+    }
+    .bell-count {
+      background: var(--red);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 99px;
+    }
+
     .sync-status {
       font-size: 0.73rem;
       padding: 4px 10px;
@@ -156,15 +182,36 @@
 
     /* MAIN CONTAINER */
     .container {
-      max-width: 1440px;
+      max-width: 1460px;
       width: 100%;
       margin: 0 auto;
       padding: 16px 20px 32px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
       flex: 1;
     }
+
+    /* BANNER NOTIFICHE ATTENZIONE */
+    .alert-banner {
+      background: rgba(239, 83, 80, 0.12);
+      border: 1px solid rgba(239, 83, 80, 0.45);
+      border-left: 5px solid var(--red);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .alert-banner.visible { display: flex; }
+    .alert-banner-text {
+      font-size: 0.85rem;
+      color: #ffcdd2;
+      line-height: 1.4;
+    }
+    .alert-banner-text strong { color: #ff8a80; }
 
     /* BANNER GUIDA SHAREPOINT / ARCHIVIO */
     .sp-bar {
@@ -243,7 +290,7 @@
       font-size: 0.83rem;
       outline: none;
     }
-    .search-box input { width: 230px; }
+    .search-box input { width: 220px; }
     .search-box input:focus, .search-box select:focus { border-color: var(--lilac); }
 
     /* QUICK ADD BAR */
@@ -253,36 +300,48 @@
       border-radius: 14px;
       padding: 13px 16px;
       display: grid;
-      grid-template-columns: 165px 1fr 165px 150px 140px auto;
-      gap: 9px;
+      grid-template-columns: 160px 1fr 155px 155px 135px 155px auto;
+      gap: 8px;
       align-items: center;
     }
-    @media (max-width: 1080px) {
-      .quick-create-card {
-        grid-template-columns: 1fr 1fr;
-      }
+    @media (max-width: 1200px) {
+      .quick-create-card { grid-template-columns: 1fr 1fr 1fr; }
     }
-    @media (max-width: 600px) {
-      .quick-create-card {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 650px) {
+      .quick-create-card { grid-template-columns: 1fr; }
     }
 
     .quick-create-card select,
-    .quick-create-card input {
+    .quick-create-card input[type="text"],
+    .quick-create-card input[type="date"] {
       background: var(--bg);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 8px 11px;
+      padding: 8px 10px;
       border-radius: 9px;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       outline: none;
       width: 100%;
     }
     .quick-create-card select:focus,
-    .quick-create-card input:focus {
-      border-color: var(--lilac);
+    .quick-create-card input:focus { border-color: var(--lilac); }
+
+    .flag-toggle-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 9px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #ff8a80;
+      cursor: pointer;
+      user-select: none;
     }
+    .flag-toggle-label input { width: auto; accent-color: var(--red); }
 
     /* 4 COLONNE TEMATICHE */
     .board-grid {
@@ -358,12 +417,38 @@
       background: var(--card-hover);
       border-color: #464c5c;
     }
-    .memo-card.done {
-      opacity: 0.55;
+    .memo-card.flagged {
+      border-color: rgba(239, 83, 80, 0.55);
+      border-left-color: var(--red);
+      box-shadow: 0 0 12px rgba(239, 83, 80, 0.14);
     }
-    .memo-card.done .memo-title {
-      text-decoration: line-through;
+    .memo-card.done { opacity: 0.55; }
+    .memo-card.done .memo-title { text-decoration: line-through; }
+
+    .attention-ribbon {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      background: rgba(239, 83, 80, 0.16);
+      border: 1px solid rgba(239, 83, 80, 0.35);
+      color: #ff8a80;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
     }
+    .ack-mini-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      font-size: 0.67rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .ack-mini-btn:hover { background: var(--green); color: #111215; }
 
     .memo-top {
       display: flex;
@@ -395,9 +480,7 @@
       flex-shrink: 0;
       margin-top: 2px;
     }
-    .memo-card.done .chk-box {
-      background: var(--col-accent, var(--lilac));
-    }
+    .memo-card.done .chk-box { background: var(--col-accent, var(--lilac)); }
 
     .memo-title {
       font-size: 0.9rem;
@@ -410,7 +493,7 @@
     .memo-actions {
       display: flex;
       gap: 4px;
-      opacity: 0.6;
+      opacity: 0.75;
       transition: opacity 0.15s;
       flex-shrink: 0;
     }
@@ -425,6 +508,11 @@
       font-size: 0.72rem;
     }
     .mini-btn:hover { color: var(--text); border-color: var(--lilac); }
+    .mini-btn.flag-active {
+      color: #ff8a80;
+      border-color: var(--red);
+      background: rgba(239, 83, 80, 0.16);
+    }
 
     .memo-desc {
       font-size: 0.79rem;
@@ -511,7 +599,7 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 20px;
-      width: 500px;
+      width: 520px;
       max-width: 100%;
     }
     .modal h3 { margin-bottom: 12px; font-size: 1.05rem; }
@@ -530,6 +618,25 @@
     .modal-row-2 {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .notif-list {
+      max-height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .notif-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--red);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       gap: 10px;
     }
   </style>
@@ -555,28 +662,43 @@
     </div>
 
     <div class="header-controls">
-      <div class="user-chip" title="Seleziona chi sta operando per firmare note e assegnazioni">
+      <div class="user-chip" title="Seleziona chi sta operando per firmare note e vedere i propri avvisi">
         <span>👤 Operatore:</span>
         <select id="currentOperatorSelect"></select>
       </div>
+      <button type="button" id="btnShowAlertsModal" class="bell-btn" title="Mostra avvisi e schede da visionare">
+        <span>🔔 Avvisi</span>
+        <span class="bell-count" id="bellAlertsCount" style="display:none;">0</span>
+      </button>
       <span class="sync-status" id="spSyncBadge">Archivio locale pronto</span>
-      <button type="button" id="btnReloadSharePoint" class="cyan-btn" title="Ricarica il file JSON dalla cartella SharePoint">🔄 Ricarica da SharePoint</button>
-      <button type="button" id="btnSaveSharePoint" class="primary" title="Salva le modifiche nel file JSON su SharePoint">💾 Salva su SharePoint</button>
-      <button type="button" id="btnOpenSettings" title="Configura URL SharePoint e Team">⚙️</button>
+      <button type="button" id="btnReloadSharePoint" class="cyan-btn" title="Ricarica il file JSON dalla cartella SharePoint">🔄 Ricarica</button>
+      <button type="button" id="btnSaveSharePoint" class="primary" title="Salva le modifiche nel file JSON su SharePoint">💾 Salva</button>
+      <button type="button" id="btnOpenSettings" title="Configura URL SharePoint, Notifiche e Team">⚙️</button>
     </div>
   </header>
 
   <div class="container">
 
+    <!-- BANNER AVVISI IN EVIDENZA -->
+    <div class="alert-banner" id="topAlertBanner">
+      <div class="alert-banner-text" id="topAlertBannerText"></div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" id="btnOpenAlertsFromBanner" class="danger-btn" style="padding:5px 10px; font-size:0.78rem;">Vedi dettagli</button>
+        <button type="button" id="btnAckAllFromBanner" class="green-btn" style="padding:5px 10px; font-size:0.78rem;">✓ Ho preso visione di tutti</button>
+      </div>
+    </div>
+
     <!-- BARRA COLLEGAMENTO SHAREPOINT -->
-    <div class="sp-bar">
+    <div class="sp-bar" id="spConnectionBar">
       <div class="sp-info" id="spConnectionInfo">
-        <strong>📁 Condivisione SharePoint:</strong> Collega il file <code>archivio-memo-team.json</code> dalla cartella SharePoint condivisa con i colleghi (stesso schema di <em>ForumApp</em>), oppure usa il salvataggio diretto su file.
+        <strong>⚠️ SharePoint non ancora collegato in questa sessione:</strong> Premi <strong>📂 Collega File SharePoint</strong> (o <strong>⚡ Ricollega ultimo file</strong>) per attivare il salvataggio automatico istantaneo ed evitare perdite alla chiusura.
       </div>
       <div class="sp-actions">
-        <button type="button" id="btnConnectDirectFile" class="green-btn" title="Collega direttamente il file JSON nella cartella SharePoint sincronizzata su PC (OneDrive/SharePoint)">📂 Collega File SharePoint</button>
-        <button type="button" id="btnImportJsonFallback">⬆️ Importa JSON</button>
-        <button type="button" id="btnExportJsonFallback">⬇️ Esporta JSON</button>
+        <button type="button" id="btnReconnectStoredFile" class="primary" style="display:none;" title="Ricollega in 1 clic il file SharePoint già usato in precedenza">⚡ Ricollega ultimo file</button>
+        <button type="button" id="btnConnectDirectFile" class="green-btn" title="Seleziona il file archivio-memo-team.json nella cartella SharePoint sincronizzata su PC">📂 Collega File SharePoint</button>
+        <button type="button" id="btnEnableBrowserNotif" title="Attiva le notifiche popup desktop di Windows/Chrome">🔔 Notifiche Desktop</button>
+        <button type="button" id="btnImportJsonFallback" title="Importa manualmente un file JSON">⬆️ Importa</button>
+        <button type="button" id="btnExportJsonFallback" title="Scarica una copia di backup JSON">⬇️ Backup</button>
         <input type="file" id="jsonFileFallbackInput" accept=".json" style="display:none;">
       </div>
     </div>
@@ -599,6 +721,10 @@
       </select>
       <select id="newOwnerSelect" title="Referente / Assegnatario"></select>
       <input type="date" id="newDueInput" title="Scadenza o data target (facoltativa)">
+      <label class="flag-toggle-label" title="Segnala con badge rosso e popup al collega destinatario">
+        <input type="checkbox" id="newAttentionFlagInput">
+        <span>🚩 Da visionare</span>
+      </label>
       <button type="button" id="btnQuickAdd" class="primary">+ Aggiungi</button>
     </div>
 
@@ -609,8 +735,9 @@
       <div class="search-box">
         <select id="statusFilterSelect">
           <option value="OPEN">Aperti / In corso</option>
-          <option value="ALL">Tutti (incl. completati)</option>
+          <option value="FLAGGED">🚩 Solo da visionare</option>
           <option value="MINE">Assegnati a me</option>
+          <option value="ALL">Tutti (incl. completati)</option>
         </select>
         <input type="search" id="searchInput" placeholder="🔎 Cerca titolo, note o collega...">
       </div>
@@ -649,6 +776,19 @@
         </div>
         <div class="col-items" id="list-SCADENZA"></div>
       </section>
+    </div>
+  </div>
+
+  <!-- MODALE POPUP AVVISI & ELEMENTI DA VISIONARE -->
+  <div class="modal-backdrop" id="alertsModal">
+    <div class="modal">
+      <h3>🔔 Avvisi & Aggiornamenti da Visionare</h3>
+      <p style="font-size:0.82rem; color:var(--muted);">Queste schede sono state segnalate alla tua attenzione o aggiornate di recente dai colleghi:</p>
+      <div class="notif-list" id="alertsModalList"></div>
+      <div style="display:flex; justify-content:space-between; gap:8px; margin-top:14px;">
+        <button type="button" id="btnAckAllModal" class="green-btn">✓ Segna tutte come viste</button>
+        <button type="button" id="btnCloseAlertsModal" class="primary">Chiudi</button>
+      </div>
     </div>
   </div>
 
@@ -692,6 +832,13 @@
         </div>
       </div>
 
+      <div style="margin-top:10px;">
+        <label class="flag-toggle-label" style="justify-content:flex-start;">
+          <input type="checkbox" id="editAttentionFlagInput">
+          <span>🚩 Segnala all'attenzione del collega (badge + avviso popup)</span>
+        </label>
+      </div>
+
       <label>Descrizione / Obiettivo operativo:</label>
       <textarea id="editDescInput" rows="3" placeholder="Dettagli, riferimenti atti, link SharePoint..."></textarea>
 
@@ -712,9 +859,6 @@
 
       <label>URL diretto JSON su SharePoint (se pubblicato in lettura web):</label>
       <input type="text" id="cfgSharePointUrl" placeholder="https://...sharepoint.com/.../archivio-memo-team.json">
-      <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
-        Suggerimento: se la cartella SharePoint è sincronizzata sul PC dei colleghi (OneDrive/Esplora File), usa il pulsante verde <strong>📂 Collega File SharePoint</strong> nella barra in alto per lettura e salvataggio diretto sul file <code>archivio-memo-team.json</code> senza dover scaricare/ricaricare manualmente.
-      </div>
 
       <label>Elenco Colleghi / Operatori (separati da virgola):</label>
       <input type="text" id="cfgTeamMembers" value="Guido Poli, Nadia Menarello, Valeria Bettinelli, Maria Teresa Colombo, Ufficio Biblioteca, Ufficio Anagrafe">
@@ -731,6 +875,7 @@
   var OPERATOR_KEY = "pikdash_memo_operator";
   var SP_URL_KEY = "pikdash_memo_sp_url";
   var TEAM_LIST_KEY = "pikdash_memo_team_list";
+  var LAST_SEEN_TS_KEY = "pikdash_memo_last_seen_ts";
 
   var DEFAULT_TEAM = [
     "Guido Poli",
@@ -755,54 +900,58 @@
         due: "",
         desc: "Allineare i moduli PDF su SharePoint con l'app prenotazioni Forum.",
         done: false,
+        forAttention: false,
+        flaggedBy: "",
+        updatedAt: new Date().toISOString(),
         createdBy: "Guido Poli",
         notes: [
           { author: "Guido Poli", date: "11/12", text: "Bozza iniziale pronta per confronto con l'ufficio." }
         ]
-      },
-      {
-        id: "m_demo_2",
-        type: "PROGETTO",
-        title: "Allestimento nuova sala lettura Biblioteca G. Casarin",
-        dept: "Biblioteca",
-        owner: "Ufficio Biblioteca",
-        due: "2026-12-22",
-        desc: "Verifica forniture arredi 0-6 anni e posizionamento segnaletica.",
-        done: false,
-        createdBy: "Guido Poli",
-        notes: []
-      },
-      {
-        id: "m_demo_3",
-        type: "TASK",
-        title: "Verifica rendicontazione contributo Cariparo",
-        dept: "Servizi Sociali",
-        owner: "Valeria Bettinelli",
-        due: "2026-12-18",
-        desc: "Controllo pezze giustificative prima dell'invio.",
-        done: false,
-        createdBy: "Guido Poli",
-        notes: []
-      },
-      {
-        id: "m_demo_4",
-        type: "SCADENZA",
-        title: "Trasmissione prospetti riepilogativi fine anno",
-        dept: "Trasversale",
-        owner: "Nadia Menarello",
-        due: "2026-12-30",
-        desc: "Chiusura adempimenti amministrativi annuali.",
-        done: false,
-        createdBy: "Guido Poli",
-        notes: []
       }
     ]
   };
 
   var activeDeptFilter = "ALL";
   var editingItemId = null;
-  var sharedFileHandle = null; // File System Access API handle per salvataggio diretto su cartella SharePoint sincronizzata
-  var hasUnsavedChanges = false;
+  var sharedFileHandle = null;
+  var storedFileHandleCandidate = null;
+  var lastKnownFileModified = 0;
+  var hasPendingUnsavedSync = false;
+  var isWritingSp = false;
+
+  // ==================== PERSISTENZA HANDLE FILE IN INDEXEDDB ====================
+  function openHandleDb() {
+    return new Promise(function(resolve, reject) {
+      if (!window.indexedDB) { reject(new Error("IndexedDB non disponibile")); return; }
+      var req = indexedDB.open("PikdashMemoSpHandlesDB", 1);
+      req.onupgradeneeded = function(e) {
+        var db = e.target.result;
+        if (!db.objectStoreNames.contains("handles")) db.createObjectStore("handles");
+      };
+      req.onsuccess = function(e) { resolve(e.target.result); };
+      req.onerror = function(e) { reject(e.target.error); };
+    });
+  }
+
+  async function saveHandleToDb(key, handle) {
+    try {
+      var db = await openHandleDb();
+      var tx = db.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(handle, key);
+    } catch (e) {}
+  }
+
+  async function loadHandleFromDb(key) {
+    try {
+      var db = await openHandleDb();
+      return await new Promise(function(resolve) {
+        var tx = db.transaction("handles", "readonly");
+        var req = tx.objectStore("handles").get(key);
+        req.onsuccess = function() { resolve(req.result || null); };
+        req.onerror = function() { resolve(null); };
+      });
+    } catch (e) { return null; }
+  }
 
   function escapeHtml(str) {
     return (str || "")
@@ -844,19 +993,216 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(memoData));
     } catch (e) {}
     if (markDirty) {
-      hasUnsavedChanges = true;
+      hasPendingUnsavedSync = true;
       if (sharedFileHandle) {
         writeToConnectedSharePointFile();
       } else {
-        setSyncStatus("Modifiche locali (premi Salva su SharePoint)", "warn");
+        setSyncStatus("⚠️ Non collegato a SharePoint!", "warn");
+        updateSpBannerDisconnectedState();
       }
     }
   }
 
-  // ==================== INTEGRAZIONE FILE SHAREPOINT (FILE SYSTEM ACCESS API + URL) ====================
+  function updateSpBannerDisconnectedState() {
+    var bar = document.getElementById("spConnectionBar");
+    var info = document.getElementById("spConnectionInfo");
+    var reBtn = document.getElementById("btnReconnectStoredFile");
+    if (sharedFileHandle) {
+      bar.style.borderLeftColor = "var(--green)";
+      info.innerHTML = '<strong>🟢 Sincronizzazione Automatica Attiva:</strong> File <code>' + escapeHtml(sharedFileHandle.name) + '</code> aggiornato istantaneamente ad ogni modifica e alla chiusura.';
+      if (reBtn) reBtn.style.display = "none";
+      return;
+    }
+    bar.style.borderLeftColor = hasPendingUnsavedSync ? "var(--red)" : "var(--amber)";
+    if (storedFileHandleCandidate && reBtn) {
+      reBtn.style.display = "inline-block";
+      reBtn.innerText = "⚡ Ricollega " + (storedFileHandleCandidate.name || "archivio-memo-team.json");
+    }
+    if (hasPendingUnsavedSync) {
+      info.innerHTML = '<strong style="color:#ff8a80;">⚠️ Hai modifiche locali non ancora inviate a SharePoint!</strong> Clicca su <strong>⚡ Ricollega</strong> o <strong>📂 Collega File SharePoint</strong> per sincronizzarle subito ed evitare di perderle alla chiusura.';
+    }
+  }
+
+  // ==================== GESTIONE AVVISI, BADGE E NOTIFICHE POPUP ====================
+  function getActiveAlertsForCurrentOperator() {
+    var curOp = getCurrentOperator();
+    return memoData.items.filter(function(item) {
+      if (item.done) return false;
+      if (!item.forAttention) return false;
+      // Mostra l'avviso se è indirizzato all'operatore corrente o a "Tutti / Da assegnare", oppure se lo ha flaggato qualcun altro
+      var isTarget = (item.owner === curOp) || (item.owner === "Tutti / Da assegnare") || !item.owner;
+      var notFlaggedBySelf = (item.flaggedBy !== curOp);
+      return isTarget && notFlaggedBySelf;
+    });
+  }
+
+  function refreshAlertsUi(triggerPopupIfNew) {
+    var alerts = getActiveAlertsForCurrentOperator();
+    var countEl = document.getElementById("bellAlertsCount");
+    var bellBtn = document.getElementById("btnShowAlertsModal");
+    var banner = document.getElementById("topAlertBanner");
+    var bannerText = document.getElementById("topAlertBannerText");
+
+    if (alerts.length > 0) {
+      countEl.innerText = String(alerts.length);
+      countEl.style.display = "inline-block";
+      bellBtn.classList.add("has-alerts");
+      banner.classList.add("visible");
+      bannerText.innerHTML = "🚩 <strong>Hai " + alerts.length + (alerts.length === 1 ? " elemento segnalato</strong> da visionare: " : " elementi segnalati</strong> da visionare: ") +
+        escapeHtml(alerts.slice(0, 2).map(function(a) { return a.title; }).join(" • ")) +
+        (alerts.length > 2 ? (" (+" + (alerts.length - 2) + " altri)") : "");
+
+      var latestTs = alerts.map(function(a) { return a.updatedAt || ""; }).sort().pop() || "";
+      var lastSeen = localStorage.getItem(LAST_SEEN_TS_KEY) || "";
+      if (triggerPopupIfNew && latestTs && latestTs > lastSeen) {
+        localStorage.setItem(LAST_SEEN_TS_KEY, latestTs);
+        openAlertsModal();
+        triggerDesktopNotification(alerts);
+      }
+    } else {
+      countEl.style.display = "none";
+      bellBtn.classList.remove("has-alerts");
+      banner.classList.remove("visible");
+    }
+  }
+
+  function triggerDesktopNotification(alerts) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      var title = "MEMO TEAM: " + alerts.length + (alerts.length === 1 ? " elemento da visionare" : " elementi da visionare");
+      var body = alerts.slice(0, 3).map(function(a) {
+        return "• " + a.title + (a.flaggedBy ? (" (da " + a.flaggedBy + ")") : "");
+      }).join("\n");
+      new Notification(title, { body: body });
+    } catch (e) {}
+  }
+
+  function requestBrowserNotificationPermission() {
+    if (!("Notification" in window)) {
+      alert("Questo browser non supporta le notifiche desktop.");
+      return;
+    }
+    Notification.requestPermission().then(function(perm) {
+      if (perm === "granted") {
+        new Notification("MEMO TEAM", { body: "Notifiche desktop attivate! Riceverai un avviso quando i colleghi segnalano aggiornamenti." });
+      } else {
+        alert("Permesso notifiche non concesso dal browser.");
+      }
+    });
+  }
+
+  function openAlertsModal() {
+    var alerts = getActiveAlertsForCurrentOperator();
+    var listEl = document.getElementById("alertsModalList");
+    if (alerts.length === 0) {
+      listEl.innerHTML = '<p style="color:var(--muted); font-size:0.85rem; padding:12px; text-align:center;">Nessun elemento in attesa di presa visione.</p>';
+    } else {
+      listEl.innerHTML = alerts.map(function(a) {
+        return '<div class="notif-row">' +
+          '<div style="min-width:0; flex:1;">' +
+            '<div style="font-weight:700; font-size:0.88rem; color:var(--text);">' + escapeHtml(a.title) + '</div>' +
+            '<div style="font-size:0.74rem; color:var(--muted); margin-top:2px;">' +
+              escapeHtml(a.dept) + (a.flaggedBy ? (' • Segnalato da <strong>' + escapeHtml(a.flaggedBy) + '</strong>') : '') +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="green-btn" style="padding:5px 10px; font-size:0.75rem;" onclick="acknowledgeItem(\'' + a.id + '\', true)">✓ Visto</button>' +
+        '</div>';
+      }).join("");
+    }
+    document.getElementById("alertsModal").style.display = "flex";
+  }
+
+  function acknowledgeItem(itemId, refreshModal) {
+    var item = memoData.items.find(function(i) { return i.id === itemId; });
+    if (!item) return;
+    item.forAttention = false;
+    if (!Array.isArray(item.notes)) item.notes = [];
+    var todayShort = new Date().toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" });
+    item.notes.push({
+      author: getCurrentOperator(),
+      date: todayShort,
+      text: "✓ Presa visione"
+    });
+    renderBoard();
+    refreshAlertsUi(false);
+    if (refreshModal) openAlertsModal();
+    saveLocalData(true);
+  }
+
+  function acknowledgeAllAlerts() {
+    var alerts = getActiveAlertsForCurrentOperator();
+    if (alerts.length === 0) return;
+    var todayShort = new Date().toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" });
+    alerts.forEach(function(item) {
+      item.forAttention = false;
+      if (!Array.isArray(item.notes)) item.notes = [];
+      item.notes.push({
+        author: getCurrentOperator(),
+        date: todayShort,
+        text: "✓ Presa visione"
+      });
+    });
+    document.getElementById("alertsModal").style.display = "none";
+    renderBoard();
+    refreshAlertsUi(false);
+    saveLocalData(true);
+  }
+
+  function toggleItemAttentionFlag(itemId) {
+    var item = memoData.items.find(function(i) { return i.id === itemId; });
+    if (!item) return;
+    item.forAttention = !item.forAttention;
+    item.flaggedBy = item.forAttention ? getCurrentOperator() : "";
+    item.updatedAt = new Date().toISOString();
+    renderBoard();
+    refreshAlertsUi(false);
+    saveLocalData(true);
+  }
+
+  // ==================== INTEGRAZIONE FILE SHAREPOINT (AUTO-SYNC + MERGE + CHIUSURA) ====================
+  function mergeRemoteItemsWithLocal(remoteItems) {
+    if (!Array.isArray(remoteItems)) return;
+    var byId = {};
+    remoteItems.forEach(function(r) { byId[r.id] = r; });
+    memoData.items.forEach(function(loc) {
+      var rem = byId[loc.id];
+      if (!rem) {
+        byId[loc.id] = loc;
+      } else {
+        var locTs = loc.updatedAt || "";
+        var remTs = rem.updatedAt || "";
+        if (locTs >= remTs) byId[loc.id] = loc;
+      }
+    });
+    memoData.items = Object.keys(byId).map(function(k) { return byId[k]; });
+  }
+
+  async function activateStoredSharePointHandle() {
+    if (!storedFileHandleCandidate) {
+      await connectSharePointJsonFile();
+      return;
+    }
+    try {
+      var perm = await storedFileHandleCandidate.requestPermission({ mode: "readwrite" });
+      if (perm === "granted") {
+        sharedFileHandle = storedFileHandleCandidate;
+        if (hasPendingUnsavedSync) {
+          await writeToConnectedSharePointFile();
+        } else {
+          await readFromConnectedSharePointFile(true);
+        }
+        updateSpBannerDisconnectedState();
+      } else {
+        await connectSharePointJsonFile();
+      }
+    } catch (e) {
+      await connectSharePointJsonFile();
+    }
+  }
+
   async function connectSharePointJsonFile() {
     if (!window.showOpenFilePicker) {
-      alert("Il browser in uso non supporta l'accesso diretto al file locale. Usa 'Esporta JSON' / 'Importa JSON' oppure apri la pagina con Microsoft Edge o Google Chrome su PC.");
+      alert("Usa Microsoft Edge o Google Chrome su PC per collegare direttamente il file nella cartella SharePoint sincronizzata.");
       return;
     }
     try {
@@ -869,9 +1215,15 @@
       });
       if (!handles || handles.length === 0) return;
       sharedFileHandle = handles[0];
-      await readFromConnectedSharePointFile();
-      document.getElementById("spConnectionInfo").innerHTML =
-        '<strong>🟢 Collegato a SharePoint:</strong> File <code>' + escapeHtml(sharedFileHandle.name) + '</code> sincronizzato in lettura e scrittura diretta.';
+      storedFileHandleCandidate = sharedFileHandle;
+      await saveHandleToDb("sp_memo_json", sharedFileHandle);
+
+      if (hasPendingUnsavedSync) {
+        await writeToConnectedSharePointFile();
+      } else {
+        await readFromConnectedSharePointFile(true);
+      }
+      updateSpBannerDisconnectedState();
     } catch (err) {
       if (err.name !== "AbortError") {
         alert("Impossibile collegare il file: " + err.message);
@@ -879,49 +1231,108 @@
     }
   }
 
-  async function readFromConnectedSharePointFile() {
+  async function readFromConnectedSharePointFile(showPopup) {
     if (!sharedFileHandle) return;
     var file = await sharedFileHandle.getFile();
+    lastKnownFileModified = file.lastModified;
     var text = await file.text();
     if (text && text.trim()) {
       var parsed = JSON.parse(text);
       if (parsed && Array.isArray(parsed.items)) {
-        memoData = parsed;
-        saveLocalData(false);
-        renderAll();
+        if (hasPendingUnsavedSync) {
+          mergeRemoteItemsWithLocal(parsed.items);
+          await writeToConnectedSharePointFile();
+        } else {
+          memoData = parsed;
+          saveLocalData(false);
+        }
+        renderAll(!!showPopup);
       }
     }
-    hasUnsavedChanges = false;
     var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-    setSyncStatus("● SharePoint aggiornato " + nowStr, "ok");
+    setSyncStatus("● SharePoint sincronizzato " + nowStr, "ok");
   }
 
   async function writeToConnectedSharePointFile() {
     if (!sharedFileHandle) {
-      exportJsonFallback();
+      if (storedFileHandleCandidate) {
+        await activateStoredSharePointHandle();
+      } else {
+        await connectSharePointJsonFile();
+      }
       return;
     }
+    if (isWritingSp) return;
+    isWritingSp = true;
     try {
+      // Prima di scrivere, legge eventuali novità scritte da altri colleghi pochi secondi fa
+      try {
+        var curFile = await sharedFileHandle.getFile();
+        if (curFile.lastModified > lastKnownFileModified) {
+          var remoteTxt = await curFile.text();
+          if (remoteTxt && remoteTxt.trim()) {
+            var remoteParsed = JSON.parse(remoteTxt);
+            if (remoteParsed && Array.isArray(remoteParsed.items)) {
+              mergeRemoteItemsWithLocal(remoteParsed.items);
+            }
+          }
+        }
+      } catch (mergeErr) {}
+
       var writable = await sharedFileHandle.createWritable();
       await writable.write(JSON.stringify(memoData, null, 2));
       await writable.close();
-      hasUnsavedChanges = false;
+      var updatedFile = await sharedFileHandle.getFile();
+      lastKnownFileModified = updatedFile.lastModified;
+      hasPendingUnsavedSync = false;
+      updateSpBannerDisconnectedState();
       var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
       setSyncStatus("● Salvato su SharePoint " + nowStr, "ok");
     } catch (err) {
       setSyncStatus("Errore scrittura SharePoint", "warn");
-      alert("Errore durante il salvataggio sul file SharePoint: " + err.message);
+      alert("Errore durante il salvataggio automatico sul file SharePoint: " + err.message);
+    } finally {
+      isWritingSp = false;
     }
   }
 
+  // Salvataggio automatico quando la scheda perde focus o viene chiusa + avviso anti-dimenticanza se non collegato
+  document.addEventListener("visibilitychange", function() {
+    if (document.visibilityState === "hidden" && sharedFileHandle && hasPendingUnsavedSync) {
+      writeToConnectedSharePointFile();
+    }
+  });
+
+  window.addEventListener("beforeunload", function(e) {
+    if (sharedFileHandle && hasPendingUnsavedSync) {
+      writeToConnectedSharePointFile();
+    }
+    if (hasPendingUnsavedSync) {
+      e.preventDefault();
+      e.returnValue = "Ci sono modifiche non ancora sincronizzate su SharePoint. Vuoi davvero chiudere la pagina?";
+      return e.returnValue;
+    }
+  });
+
+  // Controllo automatico ogni 20 secondi se il file SharePoint collegato è stato aggiornato da un collega
+  setInterval(async function() {
+    if (!sharedFileHandle) return;
+    try {
+      var file = await sharedFileHandle.getFile();
+      if (file.lastModified > lastKnownFileModified) {
+        await readFromConnectedSharePointFile(true);
+      }
+    } catch (e) {}
+  }, 20000);
+
   async function reloadFromSharePoint() {
     if (sharedFileHandle) {
-      await readFromConnectedSharePointFile();
+      await readFromConnectedSharePointFile(true);
       return;
     }
     var spUrl = (localStorage.getItem(SP_URL_KEY) || "").trim();
     if (!spUrl) {
-      alert("Collega prima il file 'archivio-memo-team.json' tramite il pulsante verde '📂 Collega File SharePoint' oppure inserisci l'URL nelle impostazioni ⚙️.");
+      alert("Collega prima il file 'archivio-memo-team.json' tramite '📂 Collega File SharePoint' oppure inserisci l'URL nelle impostazioni ⚙️.");
       return;
     }
     setSyncStatus("Caricamento da SharePoint...", "");
@@ -932,13 +1343,13 @@
       if (parsed && Array.isArray(parsed.items)) {
         memoData = parsed;
         saveLocalData(false);
-        renderAll();
+        renderAll(true);
         var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
         setSyncStatus("● Letto da SharePoint " + nowStr, "ok");
       }
     } catch (err) {
       setSyncStatus("Errore lettura URL SharePoint", "warn");
-      alert("Impossibile leggere l'URL SharePoint (" + err.message + "). Usa '📂 Collega File SharePoint' dalla cartella sincronizzata sul PC.");
+      alert("Impossibile leggere l'URL SharePoint (" + err.message + ").");
     }
   }
 
@@ -952,7 +1363,6 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    hasUnsavedChanges = false;
     setSyncStatus("File archivio-memo-team.json esportato", "ok");
   }
 
@@ -968,7 +1378,7 @@
         }
         memoData = parsed;
         saveLocalData(false);
-        renderAll();
+        renderAll(true);
         setSyncStatus("Archivio JSON importato (" + memoData.items.length + " schede)", "ok");
       } catch (err) {
         alert("Errore lettura JSON: " + err.message);
@@ -1038,6 +1448,7 @@
         if (item.type !== type) return false;
         if (activeDeptFilter !== "ALL" && item.dept !== activeDeptFilter) return false;
         if (statusFilter === "OPEN" && item.done) return false;
+        if (statusFilter === "FLAGGED" && (!item.forAttention || item.done)) return false;
         if (statusFilter === "MINE" && (item.owner || "").toLowerCase().indexOf(curOp) === -1) return false;
         if (term) {
           var notesBlob = (item.notes || []).map(function(n) { return n.text + " " + n.author; }).join(" ");
@@ -1049,6 +1460,9 @@
 
       filtered.sort(function(a, b) {
         if (a.done !== b.done) return a.done ? 1 : -1;
+        var aFlag = a.forAttention ? 0 : 1;
+        var bFlag = b.forAttention ? 0 : 1;
+        if (aFlag !== bFlag) return aFlag - bFlag;
         return (a.due || "9999-12-31").localeCompare(b.due || "9999-12-31");
       });
 
@@ -1069,6 +1483,14 @@
           dueBadge = '<span class="tag-badge ' + cls + '">📅 ' + fDate + '</span>';
         }
 
+        var flagRibbon = "";
+        if (item.forAttention && !item.done) {
+          flagRibbon = '<div class="attention-ribbon">' +
+            '<span>🚩 DA VISIONARE' + (item.flaggedBy ? (' (' + escapeHtml(item.flaggedBy) + ')') : '') + '</span>' +
+            '<button type="button" class="ack-mini-btn" onclick="acknowledgeItem(\'' + item.id + '\', false)">✓ Visto</button>' +
+          '</div>';
+        }
+
         var notesHtml = "";
         if (Array.isArray(item.notes) && item.notes.length > 0) {
           notesHtml = item.notes.map(function(n) {
@@ -1076,13 +1498,15 @@
           }).join("");
         }
 
-        return '<div class="memo-card' + (item.done ? " done" : "") + '">' +
+        return '<div class="memo-card' + (item.done ? " done" : "") + (item.forAttention && !item.done ? " flagged" : "") + '">' +
+          flagRibbon +
           '<div class="memo-top">' +
             '<div class="memo-check-wrap">' +
               '<div class="chk-box" onclick="toggleItemDone(\'' + item.id + '\')" title="Segna come completato/aperto">' + (item.done ? "✓" : "") + '</div>' +
               '<div class="memo-title">' + escapeHtml(item.title) + '</div>' +
             '</div>' +
             '<div class="memo-actions">' +
+              '<button type="button" class="mini-btn' + (item.forAttention ? " flag-active" : "") + '" title="Attiva/Disattiva flag Da visionare" onclick="toggleItemAttentionFlag(\'' + item.id + '\')">🚩</button>' +
               '<button type="button" class="mini-btn" title="Modifica scheda" onclick="openEditModal(\'' + item.id + '\')">✏️</button>' +
             '</div>' +
           '</div>' +
@@ -1104,10 +1528,11 @@
     });
   }
 
-  function renderAll() {
+  function renderAll(triggerPopupIfNew) {
     populateMemberSelects();
     renderDeptPills();
     renderBoard();
+    refreshAlertsUi(!!triggerPopupIfNew);
   }
 
   // ==================== AZIONI CRUD ====================
@@ -1123,6 +1548,7 @@
     var dept = document.getElementById("newDeptSelect").value;
     var owner = document.getElementById("newOwnerSelect").value;
     var due = document.getElementById("newDueInput").value || "";
+    var forAttention = document.getElementById("newAttentionFlagInput").checked;
 
     memoData.items.unshift({
       id: "m_" + Date.now(),
@@ -1133,14 +1559,19 @@
       due: due,
       desc: "",
       done: false,
+      forAttention: forAttention,
+      flaggedBy: forAttention ? getCurrentOperator() : "",
+      updatedAt: new Date().toISOString(),
       createdBy: getCurrentOperator(),
       notes: []
     });
 
     titleIn.value = "";
     document.getElementById("newDueInput").value = "";
+    document.getElementById("newAttentionFlagInput").checked = false;
     renderDeptPills();
     renderBoard();
+    refreshAlertsUi(false);
     saveLocalData(true);
   }
 
@@ -1148,7 +1579,10 @@
     var item = memoData.items.find(function(i) { return i.id === itemId; });
     if (!item) return;
     item.done = !item.done;
+    if (item.done) item.forAttention = false;
+    item.updatedAt = new Date().toISOString();
     renderBoard();
+    refreshAlertsUi(false);
     saveLocalData(true);
   }
 
@@ -1168,9 +1602,13 @@
       date: todayShort,
       text: text
     });
+    item.forAttention = true;
+    item.flaggedBy = getCurrentOperator();
+    item.updatedAt = new Date().toISOString();
 
     input.value = "";
     renderBoard();
+    refreshAlertsUi(false);
     saveLocalData(true);
   }
 
@@ -1184,6 +1622,7 @@
     document.getElementById("editDeptSelect").value = item.dept || "Trasversale";
     document.getElementById("editOwnerSelect").value = item.owner || "Tutti / Da assegnare";
     document.getElementById("editDueInput").value = item.due || "";
+    document.getElementById("editAttentionFlagInput").checked = !!item.forAttention;
     document.getElementById("editDescInput").value = item.desc || "";
 
     document.getElementById("editModal").style.display = "flex";
@@ -1201,11 +1640,15 @@
     item.dept = document.getElementById("editDeptSelect").value;
     item.owner = document.getElementById("editOwnerSelect").value;
     item.due = document.getElementById("editDueInput").value || "";
+    item.forAttention = document.getElementById("editAttentionFlagInput").checked;
+    if (item.forAttention) item.flaggedBy = getCurrentOperator();
     item.desc = document.getElementById("editDescInput").value.trim();
+    item.updatedAt = new Date().toISOString();
 
     document.getElementById("editModal").style.display = "none";
     renderDeptPills();
     renderBoard();
+    refreshAlertsUi(false);
     saveLocalData(true);
   }
 
@@ -1218,17 +1661,34 @@
     document.getElementById("editModal").style.display = "none";
     renderDeptPills();
     renderBoard();
+    refreshAlertsUi(false);
     saveLocalData(true);
   }
 
   // ==================== INIT ====================
-  window.addEventListener("load", function() {
+  window.addEventListener("load", async function() {
     loadLocalData();
-    renderAll();
+    renderAll(true);
+
+    var btnReconnect = document.getElementById("btnReconnectStoredFile");
+    if (btnReconnect) btnReconnect.onclick = activateStoredSharePointHandle;
+
+    storedFileHandleCandidate = await loadHandleFromDb("sp_memo_json");
+    if (storedFileHandleCandidate) {
+      try {
+        var qPerm = await storedFileHandleCandidate.queryPermission({ mode: "readwrite" });
+        if (qPerm === "granted") {
+          sharedFileHandle = storedFileHandleCandidate;
+          await readFromConnectedSharePointFile(true);
+        }
+      } catch (e) {}
+    }
+    updateSpBannerDisconnectedState();
 
     document.getElementById("currentOperatorSelect").onchange = function() {
       localStorage.setItem(OPERATOR_KEY, this.value);
       renderBoard();
+      refreshAlertsUi(true);
     };
 
     document.getElementById("btnQuickAdd").onclick = addQuickItem;
@@ -1242,6 +1702,15 @@
     document.getElementById("btnConnectDirectFile").onclick = connectSharePointJsonFile;
     document.getElementById("btnReloadSharePoint").onclick = reloadFromSharePoint;
     document.getElementById("btnSaveSharePoint").onclick = writeToConnectedSharePointFile;
+    document.getElementById("btnEnableBrowserNotif").onclick = requestBrowserNotificationPermission;
+
+    document.getElementById("btnShowAlertsModal").onclick = openAlertsModal;
+    document.getElementById("btnOpenAlertsFromBanner").onclick = openAlertsModal;
+    document.getElementById("btnAckAllFromBanner").onclick = acknowledgeAllAlerts;
+    document.getElementById("btnAckAllModal").onclick = acknowledgeAllAlerts;
+    document.getElementById("btnCloseAlertsModal").onclick = function() {
+      document.getElementById("alertsModal").style.display = "none";
+    };
 
     document.getElementById("btnExportJsonFallback").onclick = exportJsonFallback;
     document.getElementById("btnImportJsonFallback").onclick = function() {
@@ -1269,7 +1738,7 @@
       localStorage.setItem(SP_URL_KEY, document.getElementById("cfgSharePointUrl").value.trim());
       localStorage.setItem(TEAM_LIST_KEY, document.getElementById("cfgTeamMembers").value.trim());
       document.getElementById("settingsModal").style.display = "none";
-      renderAll();
+      renderAll(false);
     };
   });
 </script>
