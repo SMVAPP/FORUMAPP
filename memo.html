@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MEMO TEAM — Idee, Progetti, Task & Scadenze Condivise</title>
+  <style>
+    :root {
+      --bg: #111215;
+      --surface: #181a1f;
+      --card: #1d2026;
+      --card-hover: #252932;
+      --border: #2c303a;
+      --lilac: #b39ddb;
+      --lilac-tile: #2b2838;
+      --lilac-dim: rgba(179, 157, 219, 0.14);
+      --lilac-glow: rgba(179, 157, 219, 0.35);
+      --cyan: #4fc3f7;
+      --amber: #ffb74d;
+      --green: #81c784;
+      --pink: #f48fb1;
+      --red: #ef5350;
+      --text: #f1f3f5;
+      --muted: #9aa0a6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* TOP BAR */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.2rem;
+      font-weight: 850;
+      letter-spacing: -0.2px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .brand-title span { color: var(--lilac); }
+    .ver-pill {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--lilac-dim);
+      border: 1px solid var(--lilac-glow);
+      color: var(--lilac);
+    }
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 9px;
+      font-size: 0.78rem;
+    }
+    .user-chip select {
+      background: transparent;
+      border: none;
+      color: var(--lilac);
+      font-weight: 700;
+      font-size: 0.8rem;
+      outline: none;
+      cursor: pointer;
+    }
+    .user-chip select option {
+      background: var(--card);
+      color: var(--text);
+    }
+
+    .sync-status {
+      font-size: 0.73rem;
+      padding: 4px 10px;
+      border-radius: 99px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .sync-status.ok {
+      color: var(--green);
+      border-color: rgba(129, 199, 132, 0.35);
+    }
+    .sync-status.warn {
+      color: var(--amber);
+      border-color: rgba(255, 183, 77, 0.4);
+    }
+
+    button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    button:hover { background: var(--card-hover); border-color: var(--lilac); }
+    button.primary { background: var(--lilac); color: #121316; border-color: var(--lilac); font-weight: 700; }
+    button.primary:hover { opacity: 0.92; }
+    button.cyan-btn { background: rgba(79, 195, 247, 0.16); color: var(--cyan); border-color: rgba(79, 195, 247, 0.4); }
+    button.cyan-btn:hover { background: rgba(79, 195, 247, 0.25); }
+    button.green-btn { background: rgba(129, 199, 132, 0.16); color: var(--green); border-color: rgba(129, 199, 132, 0.4); }
+    button.danger-btn { color: #ff8a80; border-color: rgba(239, 83, 80, 0.4); }
+    button.danger-btn:hover { background: rgba(239, 83, 80, 0.16); border-color: var(--red); }
+
+    /* MAIN CONTAINER */
+    .container {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    /* BANNER GUIDA SHAREPOINT / ARCHIVIO */
+    .sp-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--cyan);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .sp-info {
+      font-size: 0.82rem;
+      color: #cfd4dc;
+      line-height: 1.4;
+    }
+    .sp-info strong { color: var(--cyan); }
+    .sp-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* KPI + FILTRI */
+    .toolbar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 99px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill:hover { background: var(--card-hover); }
+    .pill.active {
+      background: var(--lilac-tile);
+      border-color: var(--lilac);
+      color: #fff;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .search-box input, .search-box select {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 0.83rem;
+      outline: none;
+    }
+    .search-box input { width: 230px; }
+    .search-box input:focus, .search-box select:focus { border-color: var(--lilac); }
+
+    /* QUICK ADD BAR */
+    .quick-create-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 16px;
+      display: grid;
+      grid-template-columns: 165px 1fr 165px 150px 140px auto;
+      gap: 9px;
+      align-items: center;
+    }
+    @media (max-width: 1080px) {
+      .quick-create-card {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+    @media (max-width: 600px) {
+      .quick-create-card {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .quick-create-card select,
+    .quick-create-card input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      outline: none;
+      width: 100%;
+    }
+    .quick-create-card select:focus,
+    .quick-create-card input:focus {
+      border-color: var(--lilac);
+    }
+
+    /* 4 COLONNE TEMATICHE */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 1200px) {
+      .board-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 680px) {
+      .board-grid { grid-template-columns: 1fr; }
+    }
+
+    .board-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--col-accent, var(--lilac));
+      border-radius: 14px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 440px;
+    }
+
+    .col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .col-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--col-accent, var(--lilac));
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .col-count {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--card);
+      color: var(--muted);
+    }
+
+    .col-items {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    /* MEMO CARD */
+    .memo-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--col-accent, var(--lilac));
+      border-radius: 11px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+    .memo-card:hover {
+      background: var(--card-hover);
+      border-color: #464c5c;
+    }
+    .memo-card.done {
+      opacity: 0.55;
+    }
+    .memo-card.done .memo-title {
+      text-decoration: line-through;
+    }
+
+    .memo-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .memo-check-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .chk-box {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      border: 2px solid var(--col-accent, var(--lilac));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: #121316;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .memo-card.done .chk-box {
+      background: var(--col-accent, var(--lilac));
+    }
+
+    .memo-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.32;
+      word-break: break-word;
+    }
+
+    .memo-actions {
+      display: flex;
+      gap: 4px;
+      opacity: 0.6;
+      transition: opacity 0.15s;
+      flex-shrink: 0;
+    }
+    .memo-card:hover .memo-actions { opacity: 1; }
+
+    .mini-btn {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+    }
+    .mini-btn:hover { color: var(--text); border-color: var(--lilac); }
+
+    .memo-desc {
+      font-size: 0.79rem;
+      color: #cfd4dc;
+      line-height: 1.38;
+      white-space: pre-line;
+      background: rgba(0, 0, 0, 0.18);
+      padding: 6px 8px;
+      border-radius: 7px;
+    }
+
+    .memo-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 0.71rem;
+      color: var(--muted);
+    }
+
+    .tag-badge {
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--lilac);
+    }
+    .tag-badge.dept { color: var(--cyan); background: rgba(79, 195, 247, 0.12); }
+    .tag-badge.urgent { color: #ff8a80; background: rgba(239, 83, 80, 0.16); }
+    .tag-badge.soon { color: #ffd180; background: rgba(255, 183, 77, 0.16); }
+
+    /* COMMENTI / AGGIORNAMENTI RAPIDI NELLA CARD */
+    .memo-notes-thread {
+      border-top: 1px dashed var(--border);
+      padding-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .thread-entry {
+      font-size: 0.73rem;
+      color: #d5d9e0;
+      background: var(--surface);
+      padding: 4px 7px;
+      border-radius: 6px;
+    }
+    .thread-entry strong { color: var(--lilac); }
+
+    .thread-add-row {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .thread-add-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.74rem;
+      outline: none;
+    }
+    .thread-add-row button {
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      border-radius: 6px;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      width: 500px;
+      max-width: 100%;
+    }
+    .modal h3 { margin-bottom: 12px; font-size: 1.05rem; }
+    .modal label { display: block; font-size: 0.8rem; color: var(--muted); margin: 9px 0 4px; }
+    .modal input, .modal select, .modal textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 0.87rem;
+      font-family: inherit;
+      outline: none;
+    }
+    .modal-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand-box">
+      <svg class="brand-logo" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="2" y="2" width="9" height="9" rx="2.5" fill="#B39DDB"/>
+        <rect x="2" y="13.5" width="9" height="20.5" rx="2.5" fill="#B39DDB"/>
+        <rect x="13.5" y="2" width="9" height="9" rx="2.5" fill="#B39DDB"/>
+        <rect x="13.5" y="13.5" width="9" height="9" rx="2.5" fill="#B39DDB"/>
+        <rect x="13.5" y="25" width="9" height="9" rx="2.5" fill="#4FC3F7"/>
+        <rect x="25" y="2" width="9" height="9" rx="2.5" fill="#4FC3F7"/>
+        <rect x="25" y="13.5" width="9" height="9" rx="2.5" fill="#4FC3F7"/>
+        <rect x="25" y="25" width="9" height="9" rx="2.5" fill="#4FC3F7"/>
+      </svg>
+      <div>
+        <div class="brand-title">MEMO<span>TEAM</span> <span class="ver-pill">SHAREPOINT SYNC</span></div>
+        <div class="brand-sub">Comune di San Martino di Venezze — Spazio Condiviso Uffici</div>
+      </div>
+    </div>
+
+    <div class="header-controls">
+      <div class="user-chip" title="Seleziona chi sta operando per firmare note e assegnazioni">
+        <span>👤 Operatore:</span>
+        <select id="currentOperatorSelect"></select>
+      </div>
+      <span class="sync-status" id="spSyncBadge">Archivio locale pronto</span>
+      <button type="button" id="btnReloadSharePoint" class="cyan-btn" title="Ricarica il file JSON dalla cartella SharePoint">🔄 Ricarica da SharePoint</button>
+      <button type="button" id="btnSaveSharePoint" class="primary" title="Salva le modifiche nel file JSON su SharePoint">💾 Salva su SharePoint</button>
+      <button type="button" id="btnOpenSettings" title="Configura URL SharePoint e Team">⚙️</button>
+    </div>
+  </header>
+
+  <div class="container">
+
+    <!-- BARRA COLLEGAMENTO SHAREPOINT -->
+    <div class="sp-bar">
+      <div class="sp-info" id="spConnectionInfo">
+        <strong>📁 Condivisione SharePoint:</strong> Collega il file <code>archivio-memo-team.json</code> dalla cartella SharePoint condivisa con i colleghi (stesso schema di <em>ForumApp</em>), oppure usa il salvataggio diretto su file.
+      </div>
+      <div class="sp-actions">
+        <button type="button" id="btnConnectDirectFile" class="green-btn" title="Collega direttamente il file JSON nella cartella SharePoint sincronizzata su PC (OneDrive/SharePoint)">📂 Collega File SharePoint</button>
+        <button type="button" id="btnImportJsonFallback">⬆️ Importa JSON</button>
+        <button type="button" id="btnExportJsonFallback">⬇️ Esporta JSON</button>
+        <input type="file" id="jsonFileFallbackInput" accept=".json" style="display:none;">
+      </div>
+    </div>
+
+    <!-- BARRA INSERIMENTO RAPIDO -->
+    <div class="quick-create-card">
+      <select id="newTypeSelect" title="Sezione">
+        <option value="IDEA">💡 Idea / Proposta</option>
+        <option value="PROGETTO">📂 Progetto Condiviso</option>
+        <option value="TASK">✅ Task / Attività</option>
+        <option value="SCADENZA">⏳ Scadenza Ufficio</option>
+      </select>
+      <input type="text" id="newTitleInput" placeholder="Scrivi titolo idea, progetto, task o scadenza condivisa...">
+      <select id="newDeptSelect" title="Ufficio / Area">
+        <option value="Servizi Sociali">Servizi Sociali</option>
+        <option value="Segreteria">Segreteria</option>
+        <option value="Biblioteca">Biblioteca</option>
+        <option value="Anagrafe">Anagrafe</option>
+        <option value="Trasversale">Trasversale / Tutti</option>
+      </select>
+      <select id="newOwnerSelect" title="Referente / Assegnatario"></select>
+      <input type="date" id="newDueInput" title="Scadenza o data target (facoltativa)">
+      <button type="button" id="btnQuickAdd" class="primary">+ Aggiungi</button>
+    </div>
+
+    <!-- FILTRI E RICERCA -->
+    <div class="toolbar-row">
+      <div class="filter-pills" id="deptFilterPills"></div>
+
+      <div class="search-box">
+        <select id="statusFilterSelect">
+          <option value="OPEN">Aperti / In corso</option>
+          <option value="ALL">Tutti (incl. completati)</option>
+          <option value="MINE">Assegnati a me</option>
+        </select>
+        <input type="search" id="searchInput" placeholder="🔎 Cerca titolo, note o collega...">
+      </div>
+    </div>
+
+    <!-- BACHECA A 4 COLONNE -->
+    <div class="board-grid">
+      <section class="board-col" style="--col-accent: var(--amber);">
+        <div class="col-header">
+          <span class="col-title">💡 Idee & Proposte</span>
+          <span class="col-count" id="cnt-IDEA">0</span>
+        </div>
+        <div class="col-items" id="list-IDEA"></div>
+      </section>
+
+      <section class="board-col" style="--col-accent: var(--lilac);">
+        <div class="col-header">
+          <span class="col-title">📂 Progetti Condivisi</span>
+          <span class="col-count" id="cnt-PROGETTO">0</span>
+        </div>
+        <div class="col-items" id="list-PROGETTO"></div>
+      </section>
+
+      <section class="board-col" style="--col-accent: var(--cyan);">
+        <div class="col-header">
+          <span class="col-title">✅ Task & Attività</span>
+          <span class="col-count" id="cnt-TASK">0</span>
+        </div>
+        <div class="col-items" id="list-TASK"></div>
+      </section>
+
+      <section class="board-col" style="--col-accent: var(--pink);">
+        <div class="col-header">
+          <span class="col-title">⏳ Scadenze Condivise</span>
+          <span class="col-count" id="cnt-SCADENZA">0</span>
+        </div>
+        <div class="col-items" id="list-SCADENZA"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODALE MODIFICA DETTAGLIO SCHEDA -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h3>✏️ Dettaglio & Modifica Scheda</h3>
+      <label>Titolo:</label>
+      <input type="text" id="editTitleInput">
+
+      <div class="modal-row-2">
+        <div>
+          <label>Categoria:</label>
+          <select id="editTypeSelect">
+            <option value="IDEA">💡 Idea / Proposta</option>
+            <option value="PROGETTO">📂 Progetto Condiviso</option>
+            <option value="TASK">✅ Task / Attività</option>
+            <option value="SCADENZA">⏳ Scadenza Ufficio</option>
+          </select>
+        </div>
+        <div>
+          <label>Ufficio / Servizio:</label>
+          <select id="editDeptSelect">
+            <option value="Servizi Sociali">Servizi Sociali</option>
+            <option value="Segreteria">Segreteria</option>
+            <option value="Biblioteca">Biblioteca</option>
+            <option value="Anagrafe">Anagrafe</option>
+            <option value="Trasversale">Trasversale / Tutti</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-row-2">
+        <div>
+          <label>Referente / Assegnatario:</label>
+          <select id="editOwnerSelect"></select>
+        </div>
+        <div>
+          <label>Data Scadenza / Target:</label>
+          <input type="date" id="editDueInput">
+        </div>
+      </div>
+
+      <label>Descrizione / Obiettivo operativo:</label>
+      <textarea id="editDescInput" rows="3" placeholder="Dettagli, riferimenti atti, link SharePoint..."></textarea>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:18px;">
+        <button type="button" id="btnDeleteItem" class="danger-btn">🗑️ Elimina</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="btnCloseEditModal">Annulla</button>
+          <button type="button" id="btnSaveEditModal" class="primary">Salva Modifiche</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE IMPOSTAZIONI SHAREPOINT & TEAM -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h3>⚙️ Configurazione SharePoint & Colleghi</h3>
+
+      <label>URL diretto JSON su SharePoint (se pubblicato in lettura web):</label>
+      <input type="text" id="cfgSharePointUrl" placeholder="https://...sharepoint.com/.../archivio-memo-team.json">
+      <div style="font-size:0.74rem; color:var(--muted); margin-top:4px;">
+        Suggerimento: se la cartella SharePoint è sincronizzata sul PC dei colleghi (OneDrive/Esplora File), usa il pulsante verde <strong>📂 Collega File SharePoint</strong> nella barra in alto per lettura e salvataggio diretto sul file <code>archivio-memo-team.json</code> senza dover scaricare/ricaricare manualmente.
+      </div>
+
+      <label>Elenco Colleghi / Operatori (separati da virgola):</label>
+      <input type="text" id="cfgTeamMembers" value="Guido Poli, Nadia Menarello, Valeria Bettinelli, Maria Teresa Colombo, Ufficio Biblioteca, Ufficio Anagrafe">
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+        <button type="button" id="btnCloseSettings">Chiudi</button>
+        <button type="button" id="btnSaveSettings" class="primary">Salva Configurazione</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  var STORAGE_KEY = "pikdash_memo_team_v1";
+  var OPERATOR_KEY = "pikdash_memo_operator";
+  var SP_URL_KEY = "pikdash_memo_sp_url";
+  var TEAM_LIST_KEY = "pikdash_memo_team_list";
+
+  var DEFAULT_TEAM = [
+    "Guido Poli",
+    "Nadia Menarello",
+    "Valeria Bettinelli",
+    "Maria Teresa Colombo",
+    "Ufficio Biblioteca",
+    "Ufficio Anagrafe"
+  ];
+
+  var memoData = {
+    app: "PIKDASH_MEMO_TEAM",
+    updatedAt: new Date().toISOString(),
+    updatedBy: "Guido Poli",
+    items: [
+      {
+        id: "m_demo_1",
+        type: "IDEA",
+        title: "Modulistica digitale unificata per richieste sale e patrocinio",
+        dept: "Segreteria",
+        owner: "Guido Poli",
+        due: "",
+        desc: "Allineare i moduli PDF su SharePoint con l'app prenotazioni Forum.",
+        done: false,
+        createdBy: "Guido Poli",
+        notes: [
+          { author: "Guido Poli", date: "11/12", text: "Bozza iniziale pronta per confronto con l'ufficio." }
+        ]
+      },
+      {
+        id: "m_demo_2",
+        type: "PROGETTO",
+        title: "Allestimento nuova sala lettura Biblioteca G. Casarin",
+        dept: "Biblioteca",
+        owner: "Ufficio Biblioteca",
+        due: "2026-12-22",
+        desc: "Verifica forniture arredi 0-6 anni e posizionamento segnaletica.",
+        done: false,
+        createdBy: "Guido Poli",
+        notes: []
+      },
+      {
+        id: "m_demo_3",
+        type: "TASK",
+        title: "Verifica rendicontazione contributo Cariparo",
+        dept: "Servizi Sociali",
+        owner: "Valeria Bettinelli",
+        due: "2026-12-18",
+        desc: "Controllo pezze giustificative prima dell'invio.",
+        done: false,
+        createdBy: "Guido Poli",
+        notes: []
+      },
+      {
+        id: "m_demo_4",
+        type: "SCADENZA",
+        title: "Trasmissione prospetti riepilogativi fine anno",
+        dept: "Trasversale",
+        owner: "Nadia Menarello",
+        due: "2026-12-30",
+        desc: "Chiusura adempimenti amministrativi annuali.",
+        done: false,
+        createdBy: "Guido Poli",
+        notes: []
+      }
+    ]
+  };
+
+  var activeDeptFilter = "ALL";
+  var editingItemId = null;
+  var sharedFileHandle = null; // File System Access API handle per salvataggio diretto su cartella SharePoint sincronizzata
+  var hasUnsavedChanges = false;
+
+  function escapeHtml(str) {
+    return (str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getTeamList() {
+    var raw = localStorage.getItem(TEAM_LIST_KEY);
+    if (!raw) return DEFAULT_TEAM.slice();
+    return raw.split(",").map(function(s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function getCurrentOperator() {
+    return localStorage.getItem(OPERATOR_KEY) || getTeamList()[0] || "Guido Poli";
+  }
+
+  function setSyncStatus(text, mode) {
+    var el = document.getElementById("spSyncBadge");
+    el.innerText = text;
+    el.className = "sync-status" + (mode ? (" " + mode) : "");
+  }
+
+  function loadLocalData() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && Array.isArray(saved.items)) {
+        memoData = saved;
+      }
+    } catch (e) {}
+  }
+
+  function saveLocalData(markDirty) {
+    memoData.updatedAt = new Date().toISOString();
+    memoData.updatedBy = getCurrentOperator();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(memoData));
+    } catch (e) {}
+    if (markDirty) {
+      hasUnsavedChanges = true;
+      if (sharedFileHandle) {
+        writeToConnectedSharePointFile();
+      } else {
+        setSyncStatus("Modifiche locali (premi Salva su SharePoint)", "warn");
+      }
+    }
+  }
+
+  // ==================== INTEGRAZIONE FILE SHAREPOINT (FILE SYSTEM ACCESS API + URL) ====================
+  async function connectSharePointJsonFile() {
+    if (!window.showOpenFilePicker) {
+      alert("Il browser in uso non supporta l'accesso diretto al file locale. Usa 'Esporta JSON' / 'Importa JSON' oppure apri la pagina con Microsoft Edge o Google Chrome su PC.");
+      return;
+    }
+    try {
+      var handles = await window.showOpenFilePicker({
+        types: [{
+          description: "Archivio JSON SharePoint (archivio-memo-team.json)",
+          accept: { "application/json": [".json"] }
+        }],
+        multiple: false
+      });
+      if (!handles || handles.length === 0) return;
+      sharedFileHandle = handles[0];
+      await readFromConnectedSharePointFile();
+      document.getElementById("spConnectionInfo").innerHTML =
+        '<strong>🟢 Collegato a SharePoint:</strong> File <code>' + escapeHtml(sharedFileHandle.name) + '</code> sincronizzato in lettura e scrittura diretta.';
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        alert("Impossibile collegare il file: " + err.message);
+      }
+    }
+  }
+
+  async function readFromConnectedSharePointFile() {
+    if (!sharedFileHandle) return;
+    var file = await sharedFileHandle.getFile();
+    var text = await file.text();
+    if (text && text.trim()) {
+      var parsed = JSON.parse(text);
+      if (parsed && Array.isArray(parsed.items)) {
+        memoData = parsed;
+        saveLocalData(false);
+        renderAll();
+      }
+    }
+    hasUnsavedChanges = false;
+    var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    setSyncStatus("● SharePoint aggiornato " + nowStr, "ok");
+  }
+
+  async function writeToConnectedSharePointFile() {
+    if (!sharedFileHandle) {
+      exportJsonFallback();
+      return;
+    }
+    try {
+      var writable = await sharedFileHandle.createWritable();
+      await writable.write(JSON.stringify(memoData, null, 2));
+      await writable.close();
+      hasUnsavedChanges = false;
+      var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+      setSyncStatus("● Salvato su SharePoint " + nowStr, "ok");
+    } catch (err) {
+      setSyncStatus("Errore scrittura SharePoint", "warn");
+      alert("Errore durante il salvataggio sul file SharePoint: " + err.message);
+    }
+  }
+
+  async function reloadFromSharePoint() {
+    if (sharedFileHandle) {
+      await readFromConnectedSharePointFile();
+      return;
+    }
+    var spUrl = (localStorage.getItem(SP_URL_KEY) || "").trim();
+    if (!spUrl) {
+      alert("Collega prima il file 'archivio-memo-team.json' tramite il pulsante verde '📂 Collega File SharePoint' oppure inserisci l'URL nelle impostazioni ⚙️.");
+      return;
+    }
+    setSyncStatus("Caricamento da SharePoint...", "");
+    try {
+      var res = await fetch(spUrl + (spUrl.indexOf("?") === -1 ? "?t=" : "&t=") + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var parsed = await res.json();
+      if (parsed && Array.isArray(parsed.items)) {
+        memoData = parsed;
+        saveLocalData(false);
+        renderAll();
+        var nowStr = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+        setSyncStatus("● Letto da SharePoint " + nowStr, "ok");
+      }
+    } catch (err) {
+      setSyncStatus("Errore lettura URL SharePoint", "warn");
+      alert("Impossibile leggere l'URL SharePoint (" + err.message + "). Usa '📂 Collega File SharePoint' dalla cartella sincronizzata sul PC.");
+    }
+  }
+
+  function exportJsonFallback() {
+    var blob = new Blob([JSON.stringify(memoData, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "archivio-memo-team.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    hasUnsavedChanges = false;
+    setSyncStatus("File archivio-memo-team.json esportato", "ok");
+  }
+
+  function importJsonFallback(file) {
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        var parsed = JSON.parse(e.target.result);
+        if (!parsed || !Array.isArray(parsed.items)) {
+          alert("Formato file JSON non valido.");
+          return;
+        }
+        memoData = parsed;
+        saveLocalData(false);
+        renderAll();
+        setSyncStatus("Archivio JSON importato (" + memoData.items.length + " schede)", "ok");
+      } catch (err) {
+        alert("Errore lettura JSON: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // ==================== POPOLAMENTO SELETTORI & RENDER ====================
+  function populateMemberSelects() {
+    var team = getTeamList();
+    var curOp = getCurrentOperator();
+
+    var opSel = document.getElementById("currentOperatorSelect");
+    opSel.innerHTML = team.map(function(m) {
+      return '<option value="' + escapeHtml(m) + '"' + (m === curOp ? " selected" : "") + '>' + escapeHtml(m) + '</option>';
+    }).join("");
+
+    var ownerOpts = '<option value="Tutti / Da assegnare">👥 Tutti / Da assegnare</option>' +
+      team.map(function(m) {
+        return '<option value="' + escapeHtml(m) + '">👤 ' + escapeHtml(m) + '</option>';
+      }).join("");
+
+    document.getElementById("newOwnerSelect").innerHTML = ownerOpts;
+    document.getElementById("editOwnerSelect").innerHTML = ownerOpts;
+  }
+
+  function renderDeptPills() {
+    var bar = document.getElementById("deptFilterPills");
+    var depts = ["Servizi Sociali", "Segreteria", "Biblioteca", "Anagrafe", "Trasversale"];
+    var html = '<div class="pill' + (activeDeptFilter === "ALL" ? " active" : "") + '" onclick="setDeptFilter(\'ALL\')">Tutti gli uffici (' + memoData.items.length + ')</div>';
+
+    depts.forEach(function(d) {
+      var cnt = memoData.items.filter(function(i) { return i.dept === d; }).length;
+      var isAct = (activeDeptFilter === d) ? " active" : "";
+      html += '<div class="pill' + isAct + '" onclick="setDeptFilter(\'' + d + '\')">' + escapeHtml(d) + ' (' + cnt + ')</div>';
+    });
+    bar.innerHTML = html;
+  }
+
+  function setDeptFilter(dept) {
+    activeDeptFilter = dept;
+    renderDeptPills();
+    renderBoard();
+  }
+
+  function getDaysDiff(isoDateStr) {
+    if (!isoDateStr) return 9999;
+    var p = isoDateStr.split("-");
+    var target = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((target - today) / 86400000);
+  }
+
+  function renderBoard() {
+    var types = ["IDEA", "PROGETTO", "TASK", "SCADENZA"];
+    var term = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+    var statusFilter = document.getElementById("statusFilterSelect").value;
+    var curOp = getCurrentOperator().toLowerCase();
+
+    types.forEach(function(type) {
+      var listEl = document.getElementById("list-" + type);
+      var cntEl = document.getElementById("cnt-" + type);
+
+      var filtered = memoData.items.filter(function(item) {
+        if (item.type !== type) return false;
+        if (activeDeptFilter !== "ALL" && item.dept !== activeDeptFilter) return false;
+        if (statusFilter === "OPEN" && item.done) return false;
+        if (statusFilter === "MINE" && (item.owner || "").toLowerCase().indexOf(curOp) === -1) return false;
+        if (term) {
+          var notesBlob = (item.notes || []).map(function(n) { return n.text + " " + n.author; }).join(" ");
+          var full = (item.title + " " + (item.desc || "") + " " + (item.owner || "") + " " + (item.dept || "") + " " + notesBlob).toLowerCase();
+          if (full.indexOf(term) === -1) return false;
+        }
+        return true;
+      });
+
+      filtered.sort(function(a, b) {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return (a.due || "9999-12-31").localeCompare(b.due || "9999-12-31");
+      });
+
+      var openCnt = filtered.filter(function(i) { return !i.done; }).length;
+      cntEl.innerText = openCnt + "/" + filtered.length;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<p style="color:var(--muted); font-size:0.8rem; text-align:center; padding:18px 8px;">Nessun elemento in questa colonna.</p>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function(item) {
+        var dueBadge = "";
+        if (item.due) {
+          var diff = getDaysDiff(item.due);
+          var fDate = item.due.split("-").reverse().join("/");
+          var cls = (!item.done && diff <= 3) ? "urgent" : ((!item.done && diff <= 10) ? "soon" : "");
+          dueBadge = '<span class="tag-badge ' + cls + '">📅 ' + fDate + '</span>';
+        }
+
+        var notesHtml = "";
+        if (Array.isArray(item.notes) && item.notes.length > 0) {
+          notesHtml = item.notes.map(function(n) {
+            return '<div class="thread-entry"><strong>' + escapeHtml(n.author) + '</strong> (' + escapeHtml(n.date) + '): ' + escapeHtml(n.text) + '</div>';
+          }).join("");
+        }
+
+        return '<div class="memo-card' + (item.done ? " done" : "") + '">' +
+          '<div class="memo-top">' +
+            '<div class="memo-check-wrap">' +
+              '<div class="chk-box" onclick="toggleItemDone(\'' + item.id + '\')" title="Segna come completato/aperto">' + (item.done ? "✓" : "") + '</div>' +
+              '<div class="memo-title">' + escapeHtml(item.title) + '</div>' +
+            '</div>' +
+            '<div class="memo-actions">' +
+              '<button type="button" class="mini-btn" title="Modifica scheda" onclick="openEditModal(\'' + item.id + '\')">✏️</button>' +
+            '</div>' +
+          '</div>' +
+          (item.desc ? '<div class="memo-desc">' + escapeHtml(item.desc) + '</div>' : '') +
+          '<div class="memo-meta">' +
+            '<span class="tag-badge dept">' + escapeHtml(item.dept || "Trasversale") + '</span>' +
+            '<span>👤 ' + escapeHtml(item.owner || "Tutti") + '</span>' +
+            dueBadge +
+          '</div>' +
+          '<div class="memo-notes-thread">' +
+            notesHtml +
+            '<div class="thread-add-row">' +
+              '<input type="text" id="note_in_' + item.id + '" placeholder="+ Aggiungi aggiornamento..." onkeydown="if(event.key===\'Enter\') addQuickComment(\'' + item.id + '\')">' +
+              '<button type="button" onclick="addQuickComment(\'' + item.id + '\')">Invia</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join("");
+    });
+  }
+
+  function renderAll() {
+    populateMemberSelects();
+    renderDeptPills();
+    renderBoard();
+  }
+
+  // ==================== AZIONI CRUD ====================
+  function addQuickItem() {
+    var titleIn = document.getElementById("newTitleInput");
+    var title = titleIn.value.trim();
+    if (!title) {
+      titleIn.focus();
+      return;
+    }
+
+    var type = document.getElementById("newTypeSelect").value;
+    var dept = document.getElementById("newDeptSelect").value;
+    var owner = document.getElementById("newOwnerSelect").value;
+    var due = document.getElementById("newDueInput").value || "";
+
+    memoData.items.unshift({
+      id: "m_" + Date.now(),
+      type: type,
+      title: title,
+      dept: dept,
+      owner: owner,
+      due: due,
+      desc: "",
+      done: false,
+      createdBy: getCurrentOperator(),
+      notes: []
+    });
+
+    titleIn.value = "";
+    document.getElementById("newDueInput").value = "";
+    renderDeptPills();
+    renderBoard();
+    saveLocalData(true);
+  }
+
+  function toggleItemDone(itemId) {
+    var item = memoData.items.find(function(i) { return i.id === itemId; });
+    if (!item) return;
+    item.done = !item.done;
+    renderBoard();
+    saveLocalData(true);
+  }
+
+  function addQuickComment(itemId) {
+    var input = document.getElementById("note_in_" + itemId);
+    if (!input) return;
+    var text = input.value.trim();
+    if (!text) return;
+
+    var item = memoData.items.find(function(i) { return i.id === itemId; });
+    if (!item) return;
+    if (!Array.isArray(item.notes)) item.notes = [];
+
+    var todayShort = new Date().toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" });
+    item.notes.push({
+      author: getCurrentOperator(),
+      date: todayShort,
+      text: text
+    });
+
+    input.value = "";
+    renderBoard();
+    saveLocalData(true);
+  }
+
+  function openEditModal(itemId) {
+    var item = memoData.items.find(function(i) { return i.id === itemId; });
+    if (!item) return;
+    editingItemId = itemId;
+
+    document.getElementById("editTitleInput").value = item.title || "";
+    document.getElementById("editTypeSelect").value = item.type || "IDEA";
+    document.getElementById("editDeptSelect").value = item.dept || "Trasversale";
+    document.getElementById("editOwnerSelect").value = item.owner || "Tutti / Da assegnare";
+    document.getElementById("editDueInput").value = item.due || "";
+    document.getElementById("editDescInput").value = item.desc || "";
+
+    document.getElementById("editModal").style.display = "flex";
+  }
+
+  function saveEditModal() {
+    var item = memoData.items.find(function(i) { return i.id === editingItemId; });
+    if (!item) return;
+
+    var newTitle = document.getElementById("editTitleInput").value.trim();
+    if (!newTitle) return;
+
+    item.title = newTitle;
+    item.type = document.getElementById("editTypeSelect").value;
+    item.dept = document.getElementById("editDeptSelect").value;
+    item.owner = document.getElementById("editOwnerSelect").value;
+    item.due = document.getElementById("editDueInput").value || "";
+    item.desc = document.getElementById("editDescInput").value.trim();
+
+    document.getElementById("editModal").style.display = "none";
+    renderDeptPills();
+    renderBoard();
+    saveLocalData(true);
+  }
+
+  function deleteCurrentItem() {
+    var item = memoData.items.find(function(i) { return i.id === editingItemId; });
+    if (!item) return;
+    if (!confirm("Vuoi eliminare definitivamente '" + item.title + "' dall'archivio condiviso?")) return;
+
+    memoData.items = memoData.items.filter(function(i) { return i.id !== editingItemId; });
+    document.getElementById("editModal").style.display = "none";
+    renderDeptPills();
+    renderBoard();
+    saveLocalData(true);
+  }
+
+  // ==================== INIT ====================
+  window.addEventListener("load", function() {
+    loadLocalData();
+    renderAll();
+
+    document.getElementById("currentOperatorSelect").onchange = function() {
+      localStorage.setItem(OPERATOR_KEY, this.value);
+      renderBoard();
+    };
+
+    document.getElementById("btnQuickAdd").onclick = addQuickItem;
+    document.getElementById("newTitleInput").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") addQuickItem();
+    });
+
+    document.getElementById("statusFilterSelect").onchange = renderBoard;
+    document.getElementById("searchInput").addEventListener("input", renderBoard);
+
+    document.getElementById("btnConnectDirectFile").onclick = connectSharePointJsonFile;
+    document.getElementById("btnReloadSharePoint").onclick = reloadFromSharePoint;
+    document.getElementById("btnSaveSharePoint").onclick = writeToConnectedSharePointFile;
+
+    document.getElementById("btnExportJsonFallback").onclick = exportJsonFallback;
+    document.getElementById("btnImportJsonFallback").onclick = function() {
+      document.getElementById("jsonFileFallbackInput").click();
+    };
+    document.getElementById("jsonFileFallbackInput").onchange = function() {
+      if (this.files && this.files[0]) importJsonFallback(this.files[0]);
+    };
+
+    document.getElementById("btnCloseEditModal").onclick = function() {
+      document.getElementById("editModal").style.display = "none";
+    };
+    document.getElementById("btnSaveEditModal").onclick = saveEditModal;
+    document.getElementById("btnDeleteItem").onclick = deleteCurrentItem;
+
+    document.getElementById("btnOpenSettings").onclick = function() {
+      document.getElementById("cfgSharePointUrl").value = localStorage.getItem(SP_URL_KEY) || "";
+      document.getElementById("cfgTeamMembers").value = getTeamList().join(", ");
+      document.getElementById("settingsModal").style.display = "flex";
+    };
+    document.getElementById("btnCloseSettings").onclick = function() {
+      document.getElementById("settingsModal").style.display = "none";
+    };
+    document.getElementById("btnSaveSettings").onclick = function() {
+      localStorage.setItem(SP_URL_KEY, document.getElementById("cfgSharePointUrl").value.trim());
+      localStorage.setItem(TEAM_LIST_KEY, document.getElementById("cfgTeamMembers").value.trim());
+      document.getElementById("settingsModal").style.display = "none";
+      renderAll();
+    };
+  });
+</script>
+</body>
+</html>
