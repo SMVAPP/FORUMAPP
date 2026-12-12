@@ -3741,6 +3741,7 @@
       </div>
 
       <div class="a4-page a4-page-last a4-page-compact">
+        <img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
         ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
         <div class="a4-pagopa" style="margin-top:0; padding:5px 8px; font-size:8pt; line-height:1.18;">
           <p style="margin:0 0 3px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
@@ -3771,6 +3772,7 @@
 
           <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo. Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
 
+          <div class="a4-page-break-before"><img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" /></div>
           <p><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
           <ol type="a">
             <li>svolgere attività diverse da quelle consentite e/o autorizzate;</li>
