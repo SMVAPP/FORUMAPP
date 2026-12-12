@@ -3772,7 +3772,7 @@
 
           <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo. Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
 
-          <div class="a4-page-break-before"><img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" /></div>
+          <div class="a4-page-break-before"></div>
           <p><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
           <ol type="a">
             <li>svolgere attività diverse da quelle consentite e/o autorizzate;</li>
