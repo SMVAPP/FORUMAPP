@@ -974,8 +974,8 @@ html, body {
   }
   .a4-page {
     width: 100% !important;
-    min-height: auto !important;
-    padding: 4mm 6mm !important;
+    min-height: 0 !important;
+    padding: 3mm 5mm !important;
     box-sizing: border-box !important;
   }
   .a4-page-first {
@@ -983,8 +983,19 @@ html, body {
     break-after: page !important;
   }
   .a4-page-last {
-    page-break-after: auto !important;
-    break-after: auto !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+  .a4-page-compact {
+    padding: 1.5mm 4mm !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .a4-clauses-compact {
+    font-size: 6.45pt !important;
+    line-height: 1.03 !important;
   }
 }
 

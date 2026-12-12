@@ -3536,14 +3536,22 @@
 
   function buildSuggestedAuthPdfName(tableName, r) {
     const codeMap = {
-      Prenotazioni: "AUT_F",
-      Prenotazioni_CASA: "AUT_C",
-      Prenotazioni_SALA: "AUT_S"
+      Prenotazioni: "F",
+      Prenotazioni_CASA: "C",
+      Prenotazioni_SALA: "S"
     };
-    const prefix = codeMap[tableName] || "AUT";
-    const num = Number(r?.NUMAUTORIZZAZIONE) > 0 ? Number(r.NUMAUTORIZZAZIONE) : (Number(r?.ID) || 0);
-    const yr = Number(r?.ANNOAUTORIZZAZIONE) || (r?.DATAAUTORIZZAZIONE ? String(r.DATAAUTORIZZAZIONE).slice(0, 4) : new Date().getFullYear());
-    return `${prefix}_${num}_${yr}`;
+    const sigla = codeMap[tableName] || "A";
+    const numVal = Number(r?.NUMAUTORIZZAZIONE) > 0 ? Number(r.NUMAUTORIZZAZIONE) : (Number(r?.ID) || 0);
+    const annoVal = Number(r?.ANNOAUTORIZZAZIONE) > 0
+      ? Number(r.ANNOAUTORIZZAZIONE)
+      : (r?.DATAAUTORIZZAZIONE ? Number(String(r.DATAAUTORIZZAZIONE).slice(0, 4)) : new Date().getFullYear());
+
+    // Modello con segnaposto NUM e ANNO (sostituiti con numero e anno dell'autorizzazione)
+    const template = `AUT_${sigla}_NUM_ANNO`;
+    return template
+      .replace(/\bNUM\b/g, String(numVal))
+      .replace(/\bANNO\b/g, String(annoVal))
+      .replace(/[^A-Za-z0-9_-]+/g, "_");
   }
 
   function applySuggestedPrintTitle(baseName) {
