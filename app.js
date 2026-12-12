@@ -3697,39 +3697,22 @@
         </div>
       </div>
 
-      <div class="a4-page a4-page-first">
+      <div class="a4-page a4-page-last a4-page-compact">
         ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
-        <img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
-        <div class="a4-pagopa">
-          <p style="margin:0 0 6px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
-          <p style="margin:0 0 6px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
-          <p style="margin:0 0 4px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong></p>
-          <p style="margin:0 0 6px;"><strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
-          <p style="margin:0;">Oppure con l'avviso di pagamento allegato:<br/>
-          presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca);<br/>
-          presso le <strong>Agenzie del suo Istituto Bancario</strong><br/>
-          presso gli <strong>Uffici Postali</strong>.</p>
+        <div class="a4-pagopa" style="margin-top:0; padding:5px 8px; font-size:8pt; line-height:1.18;">
+          <p style="margin:0 0 3px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
+          <p style="margin:0 0 3px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> (Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
+          <p style="margin:0 0 2px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong> · <strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
+          <p style="margin:0;">Oppure con l'avviso di pagamento allegato: presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca); presso le <strong>Agenzie del suo Istituto Bancario</strong>; presso gli <strong>Uffici Postali</strong>.</p>
         </div>
 
-        <div class="a4-section-title" style="margin-top:12px;">NOTE PARTICOLARI</div>
-        <div class="a4-notes-line">${noteText}</div>
+        <div class="a4-section-title" style="margin:5px 0 3px; font-size:8.6pt; padding:1.5px 6px;">NOTE PARTICOLARI</div>
+        <div class="a4-notes-line" style="font-size:8.2pt; line-height:1.16; margin:2px 0 4px;">${noteText}</div>
         ${giuntaNote}
 
-        <div class="a4-clauses" style="margin-top:12px;">
-          <p>La presente autorizzazione non permette al titolare altre attività per le quali sono prescritte apposite autorizzazioni ed è accordata:<br/>
-          a) senza pregiudizio dei diritti di terzi;<br/>
-          b) con l'obbligo di riparare tutti gli eventuali danni derivanti dall'occupazione e di riconsegnare lo spazio assegnato nello stesso stato in cui si trovava al momento della consegna.</p>
+        <div class="a4-clauses a4-clauses-compact">
+          <p>La presente autorizzazione non permette al titolare altre attività per le quali sono prescritte apposite autorizzazioni ed è accordata: a) senza pregiudizio dei diritti di terzi; b) con l'obbligo di riparare tutti gli eventuali danni derivanti dall'occupazione e di riconsegnare lo spazio assegnato nello stesso stato in cui si trovava al momento della consegna. L'Amministrazione Comunale declina ogni responsabilità per danni a cose e persone che si dovessero verificare durante l'effettuazione dell'iniziativa in questione, responsabilità che si intende a carico del richiedente, come da assunzione di responsabilità pervenuta unitamente alla richiesta di utilizzo dell'impianto. La presente autorizzazione è comunque subordinata all'osservanza di tutte le disposizioni in materia di pubblici spettacoli, di igiene e di sicurezza e prevenzione incendi.</p>
 
-          <p>L'Amministrazione Comunale declina ogni responsabilità per danni a cose e persone che si dovessero verificare durante l'effettuazione dell'iniziativa di intrattenimento in questione, responsabilità che si intende a carico del richiedente, come da assunzione di responsabilità pervenuta unitamente alla richiesta di utilizzo dell'impianto.</p>
-
-          <p>La presente autorizzazione è comunque subordinata all'osservanza di tutte le disposizioni in materia di pubblici spettacoli, di igiene e di sicurezza e prevenzione incendi.</p>
-        </div>
-      </div>
-
-      <div class="a4-page a4-page-last">
-        ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
-        <img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
-        <div class="a4-clauses">
           <p><strong>Ai sensi dell'art. 8 del vigente Regolamento Comunale per l'utilizzo della struttura, è fatto obbligo a ciascun soggetto utilizzatore:</strong></p>
           <ol type="a">
             <li>di individuare un responsabile/referente per l'utilizzo della struttura; in mancanza di tale indicazione, si farà riferimento legale al rappresentante dell'associazione o del soggetto autorizzato all'utilizzo della struttura;</li>
@@ -3743,11 +3726,9 @@
             <li>di occuparsi, al termine dell'utilizzo, dello spegnimento delle apparecchiature elettriche e della chiusura attenta dei vari ingressi, comprese le finestre.</li>
           </ol>
 
-          <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo.</p>
+          <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo. Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
 
-          <p>Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
-
-          <p style="margin-top:8px;"><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
+          <p><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
           <ol type="a">
             <li>svolgere attività diverse da quelle consentite e/o autorizzate;</li>
             <li>utilizzare la struttura al di fuori degli orari consentiti e/o autorizzati;</li>
@@ -3764,9 +3745,9 @@
           </ol>
         </div>
 
-        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:6px;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
+        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:4px; font-size:8.5pt;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
 
-        <div class="a4-sign-row">
+        <div class="a4-sign-row" style="margin-top:8px; font-size:9pt;">
           <div>${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
           <div style="text-align:center;">
             <strong>Firmato</strong><br/>

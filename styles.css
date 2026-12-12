@@ -1442,3 +1442,33 @@ body.view-visite { --req-bg: #ecfdf5; --req-border: #10b981; --req-ink: #065f46;
 body.view-scuolabus { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #92400e; }
 .topbar.theme-scuole { background: #f0f9ff; border-bottom-color: #bae6fd; }
 body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
+
+
+/* PAGINA 2 COMPATTA AUTORIZZAZIONE (2 PAGINE TOTALI) */
+.a4-page-compact {
+  padding: 7mm 12mm 8mm 12mm;
+}
+.a4-clauses-compact {
+  font-size: 7.35pt;
+  line-height: 1.12;
+  margin-top: 3px;
+}
+.a4-clauses-compact p {
+  margin: 2.5px 0;
+}
+.a4-clauses-compact ol {
+  margin: 1.5px 0 3.5px 15px;
+  padding: 0;
+}
+.a4-clauses-compact li {
+  margin-bottom: 1px;
+}
+@media print {
+  .a4-page-compact {
+    padding: 2mm 5mm !important;
+  }
+  .a4-clauses-compact {
+    font-size: 7.25pt !important;
+    line-height: 1.11 !important;
+  }
+}
