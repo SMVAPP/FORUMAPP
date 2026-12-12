@@ -1444,31 +1444,45 @@ body.view-scuolabus { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #9240
 body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
 
 
-/* PAGINA 2 COMPATTA AUTORIZZAZIONE (2 PAGINE TOTALI) */
+/* PAGINA 2 COMPATTA AUTORIZZAZIONE (FORZA 2 PAGINE TOTALI) */
 .a4-page-compact {
-  padding: 7mm 12mm 8mm 12mm;
+  padding: 5mm 10mm 6mm 10mm !important;
+  min-height: auto !important;
 }
 .a4-clauses-compact {
-  font-size: 7.35pt;
-  line-height: 1.12;
-  margin-top: 3px;
+  font-size: 6.75pt !important;
+  line-height: 1.06 !important;
+  margin-top: 2px !important;
 }
 .a4-clauses-compact p {
-  margin: 2.5px 0;
+  margin: 1.8px 0 !important;
 }
 .a4-clauses-compact ol {
-  margin: 1.5px 0 3.5px 15px;
-  padding: 0;
+  margin: 1px 0 2.5px 14px !important;
+  padding: 0 !important;
 }
 .a4-clauses-compact li {
-  margin-bottom: 1px;
+  margin-bottom: 0.5px !important;
 }
 @media print {
+  .a4-page {
+    min-height: 0 !important;
+  }
+  .a4-page-first {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .a4-page-last {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
   .a4-page-compact {
-    padding: 2mm 5mm !important;
+    padding: 1.5mm 4mm !important;
+    max-height: 274mm !important;
+    overflow: hidden !important;
   }
   .a4-clauses-compact {
-    font-size: 7.25pt !important;
-    line-height: 1.11 !important;
+    font-size: 6.55pt !important;
+    line-height: 1.04 !important;
   }
 }
