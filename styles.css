@@ -797,13 +797,12 @@ html, body {
 }
 .a4-header-img {
   display: block;
+  width: 100%;
   max-width: 100%;
-  max-height: 24mm;
-  width: auto;
+  max-height: 36mm;
   height: auto;
-  margin: 0 auto 6px;
-  border-bottom: 1px solid #333;
-  padding-bottom: 4px;
+  margin: 0 0 6px 0;
+  padding-bottom: 3px;
   break-inside: avoid;
   page-break-inside: avoid;
 }
