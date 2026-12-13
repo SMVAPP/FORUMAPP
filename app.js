@@ -4775,7 +4775,65 @@
     bindClick("btnCloseDraftsAuditFooter", closeAuditM);
 
     // Modale stampa
-    bindClick("btnTriggerPrintModal", () => { if (suggestedPdfBaseName) document.title = suggestedPdfBaseName; window.print(); });
+    bindClick("btnDownloadDirectPdf", async () => {
+      const sheet = document.getElementById("printSheetContent");
+      const filename = `${suggestedPdfBaseName || "AUTORIZZAZIONE"}.pdf`;
+      if (!sheet) return;
+      if (typeof window.html2pdf === "function") {
+        toast(`Generazione ${filename} in corso...`);
+        const opt = {
+          margin: [6, 6, 6, 6],
+          filename,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+          pagebreak: { mode: ["css", "legacy"], after: ".a4-page-first" }
+        };
+        try {
+          await window.html2pdf().set(opt).from(sheet).save();
+          toast(`Scaricato ${filename}`);
+          return;
+        } catch (e) {
+          console.error("Errore html2pdf:", e);
+        }
+      }
+      if (suggestedPdfBaseName) document.title = suggestedPdfBaseName;
+      window.print();
+    });
+
+    bindClick("btnTriggerPrintModal", () => {
+      const docTitle = suggestedPdfBaseName || "AUTORIZZAZIONE";
+      document.title = docTitle;
+      const sheet = document.getElementById("printSheetContent");
+      const printWin = window.open("", "_blank", "width=900,height=1050");
+      if (printWin && sheet) {
+        printWin.document.open();
+        printWin.document.write(`<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <title>${esc(docTitle)}</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    html, body { margin: 0; padding: 0; background: #ffffff; }
+    .a4-sheet { box-shadow: none !important; margin: 0 auto !important; }
+  </style>
+</head>
+<body>
+  <div class="a4-sheet">${sheet.innerHTML}</div>
+  <script>
+    window.onload = function() {
+      document.title = ${JSON.stringify(docTitle)};
+      setTimeout(function() { window.print(); }, 250);
+    };
+  <\/script>
+</body>
+</html>`);
+        printWin.document.close();
+        return;
+      }
+      window.print();
+    });
     bindClick("closePrintModal", () => { restorePrintTitle(); document.getElementById("printModal").classList.add("hidden"); });
     // Mantiene il nome file suggerito finché resta aperta l'anteprima di stampa
 

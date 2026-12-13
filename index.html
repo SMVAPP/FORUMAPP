@@ -16,7 +16,7 @@
       <div class="brand-box">
         <div class="brand-badge">SMV · UFFICIO SEGRETERIA</div>
         <h1 class="brand-title">SPAZI <span>COMUNE</span></h1>
-        <div class="brand-version">Versione 1.04B</div>
+        <div class="brand-version">Versione 1.05B</div>
         <p class="brand-sub">La gestione degli spazi comunali, in un unico posto.</p>
       </div>
 
@@ -958,7 +958,8 @@
         </div>
         <div class="topbar-actions">
           <span class="badge badge-lilac mono" id="suggestedPdfNameBadge">File PDF: AUTORIZZAZIONE_NUM_SIGLA_ANNO.pdf</span>
-          <button type="button" class="btn btn-primary" id="btnTriggerPrintModal">🖨 Stampa / Salva PDF</button>
+          <button type="button" class="btn btn-primary" id="btnDownloadDirectPdf" title="Scarica direttamente il file PDF con nome automatico nella cartella Download">⬇ Scarica PDF</button>
+          <button type="button" class="btn btn-secondary" id="btnTriggerPrintModal" title="Per il nome automatico nella finestra di stampa, scegli 'Salva come PDF' (non 'Microsoft Print to PDF')">🖨 Stampa</button>
           <button type="button" class="btn-icon" id="closePrintModal">✕</button>
         </div>
       </div>
@@ -1240,6 +1241,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="data-seed.js"></script>
   <script src="app.js"></script>
 </body>
