@@ -3741,17 +3741,16 @@
       </div>
 
       <div class="a4-page a4-page-last a4-page-compact">
-        <img src="${hdrImg}" alt="Comune di San Martino di Venezze" class="a4-header-img" />
         ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
-        <div class="a4-pagopa" style="margin-top:0; padding:5px 8px; font-size:8pt; line-height:1.18;">
-          <p style="margin:0 0 3px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
-          <p style="margin:0 0 3px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> (Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
+        <div class="a4-pagopa" style="margin-top:0; padding:4px 7px; font-size:7.6pt; line-height:1.14;">
+          <p style="margin:0 0 2px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
+          <p style="margin:0 0 2px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> (Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
           <p style="margin:0 0 2px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong> · <strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
           <p style="margin:0;">Oppure con l'avviso di pagamento allegato: presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca); presso le <strong>Agenzie del suo Istituto Bancario</strong>; presso gli <strong>Uffici Postali</strong>.</p>
         </div>
 
-        <div class="a4-section-title" style="margin:5px 0 3px; font-size:8.6pt; padding:1.5px 6px;">NOTE PARTICOLARI</div>
-        <div class="a4-notes-line" style="font-size:8.2pt; line-height:1.16; margin:2px 0 4px;">${noteText}</div>
+        <div class="a4-section-title" style="margin:4px 0 2px; font-size:8.2pt; padding:1.5px 6px;">NOTE PARTICOLARI</div>
+        <div class="a4-notes-line" style="font-size:7.8pt; line-height:1.12; margin:1px 0 3px;">${noteText}</div>
         ${giuntaNote}
 
         <div class="a4-clauses a4-clauses-compact">
@@ -3772,7 +3771,6 @@
 
           <p>E' fatto inoltre obbligo a tutti gli utenti di usare tutti gli accorgimenti necessari affinché vengano rispettate scrupolosamente le norme di igiene e decoro, lasciando tutti gli ambienti puliti ed ordinati al termine dell'utilizzo. Nel caso in cui il soggetto utilizzi, per la somministrazione di alimenti e bevande, le attrezzature in dotazione alla struttura, è obbligato all'osservanza delle norme vigenti in materia sanitaria, ivi compresa l'attivazione dei necessari procedimenti tramite il portale SUAP.</p>
 
-          <div class="a4-page-break-before"></div>
           <p><strong>Al fine di assicurare un corretto e ordinato uso del Centro Polivalente, a norma dell'art. 7 del vigente Regolamento Comunale per l'utilizzo della struttura (Norme di comportamento generale), è tassativamente vietato:</strong></p>
           <ol type="a">
             <li>svolgere attività diverse da quelle consentite e/o autorizzate;</li>
@@ -3790,9 +3788,9 @@
           </ol>
         </div>
 
-        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:4px; font-size:8.5pt;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
+        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:3px; font-size:8pt;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
 
-        <div class="a4-sign-row" style="margin-top:8px; font-size:9pt;">
+        <div class="a4-sign-row" style="margin-top:6px; font-size:8.6pt;">
           <div>${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
           <div style="text-align:center;">
             <strong>Firmato</strong><br/>
@@ -4778,6 +4776,7 @@
     bindClick("btnCloseDraftsAuditFooter", closeAuditM);
 
     // Modale stampa
+    bindClick("btnTriggerPrintModal", () => { if (suggestedPdfBaseName) document.title = suggestedPdfBaseName; window.print(); });
     bindClick("closePrintModal", () => { restorePrintTitle(); document.getElementById("printModal").classList.add("hidden"); });
     window.addEventListener("afterprint", restorePrintTitle);
 
