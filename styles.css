@@ -916,88 +916,6 @@ html, body {
   margin: 8mm;
 }
 
-@media print {
-  html, body {
-    margin: 0 !important;
-    padding: 0 !important;
-    height: auto !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    font-family: Calibri, 'Carlito', 'Segoe UI', sans-serif !important;
-  }
-  .app-shell,
-  .toast-container,
-  #registryFormModal,
-  #registryDetailModal,
-  #practiceModal,
-  #tariffModal,
-  .no-print {
-    display: none !important;
-  }
-  #printModal {
-    display: block !important;
-    position: static !important;
-    background: #ffffff !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: visible !important;
-  }
-  #printModal .modal-dialog {
-    display: block !important;
-    box-shadow: none !important;
-    max-height: none !important;
-    max-width: none !important;
-    width: 100% !important;
-    border-radius: 0 !important;
-    overflow: visible !important;
-  }
-  #printModal .modal-body {
-    display: block !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-  }
-  .print-preview-scroll {
-    display: block !important;
-    background: #ffffff !important;
-    overflow: visible !important;
-  }
-  .a4-sheet, .a4-sheet * {
-    font-family: Calibri, 'Carlito', 'Segoe UI', sans-serif !important;
-  }
-  .a4-sheet {
-    box-shadow: none !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-  .a4-page {
-    width: 100% !important;
-    min-height: 0 !important;
-    padding: 3mm 5mm !important;
-    box-sizing: border-box !important;
-  }
-  .a4-page-first {
-    page-break-after: always !important;
-    break-after: page !important;
-  }
-  .a4-page-last {
-    page-break-before: auto !important;
-    break-before: auto !important;
-    page-break-after: avoid !important;
-    break-after: avoid !important;
-  }
-  .a4-page-compact {
-    padding: 1.5mm 4mm !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-  }
-  .a4-clauses-compact {
-    font-size: 6.45pt !important;
-    line-height: 1.03 !important;
-  }
-}
 
 @media (max-width: 960px) {
   .sidebar { position: fixed; left: -280px; top: 0; bottom: 0; z-index: 900; transition: left 0.2s; }
@@ -1454,12 +1372,11 @@ body.view-scuolabus { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #9240
 .topbar.theme-scuole { background: #f0f9ff; border-bottom-color: #bae6fd; }
 body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
 
-
 /* PAGINA 2 EQUILIBRATA AUTORIZZAZIONE (RIEMPIE ARMONIOSAMENTE IL FOGLIO A4) */
 .a4-page-compact {
-  display: block !important;
-  min-height: 280mm !important;
-  padding: 8mm 12mm 10mm 12mm !important;
+  display: block;
+  min-height: 272mm;
+  padding: 8mm 12mm 10mm 12mm;
 }
 .a4-p2-top,
 .a4-p2-bottom {
@@ -1467,50 +1384,109 @@ body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985;
   width: 100%;
 }
 .a4-p2-pagopa {
-  margin-top: 0 !important;
-  padding: 7px 10px !important;
-  font-size: 8.5pt !important;
-  line-height: 1.26 !important;
+  margin-top: 0;
+  padding: 7px 10px;
+  font-size: 8.6pt;
+  line-height: 1.28;
 }
 .a4-p2-sec-title {
-  margin: 10px 0 5px !important;
-  font-size: 9.2pt !important;
-  padding: 2.5px 7px !important;
+  margin: 10px 0 5px;
+  font-size: 9.2pt;
+  padding: 2.5px 7px;
 }
 .a4-p2-notes {
-  font-size: 8.8pt !important;
-  line-height: 1.24 !important;
-  margin: 2px 0 8px !important;
+  font-size: 8.9pt;
+  line-height: 1.25;
+  margin: 3px 0 8px;
 }
 .a4-clauses-compact {
-  display: block !important;
+  display: block;
   width: 100%;
-  font-size: 7.55pt !important;
-  line-height: 1.19 !important;
-  margin-top: 6px !important;
+  font-size: 7.7pt;
+  line-height: 1.22;
+  margin-top: 6px;
 }
 .a4-clauses-compact p {
-  margin: 4.5px 0 !important;
+  margin: 5px 0;
 }
 .a4-clauses-compact ol {
-  margin: 3px 0 6px 17px !important;
-  padding: 0 !important;
+  margin: 3.5px 0 7px 18px;
+  padding: 0;
 }
 .a4-clauses-compact li {
-  margin-bottom: 2.2px !important;
+  margin-bottom: 2.5px;
 }
 .a4-p2-sign {
-  margin-top: 16px !important;
-  font-size: 9.5pt !important;
+  margin-top: 18px;
+  font-size: 9.6pt;
 }
+
+@page {
+  size: A4 portrait;
+  margin: 7mm 8mm;
+}
+
 @media print {
-  @page {
-    size: A4 portrait;
-    margin: 7mm 9mm;
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    font-family: Calibri, 'Carlito', 'Segoe UI', sans-serif !important;
+  }
+  .app-shell,
+  .toast-container,
+  #registryFormModal,
+  #registryDetailModal,
+  #practiceModal,
+  #tariffModal,
+  .no-print {
+    display: none !important;
+  }
+  #printModal {
+    display: block !important;
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  #printModal .modal-dialog {
+    display: block !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    max-width: none !important;
+    width: 100% !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+  #printModal .modal-body {
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  .print-preview-scroll {
+    display: block !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+  .a4-sheet, .a4-sheet * {
+    font-family: Calibri, 'Carlito', 'Segoe UI', sans-serif !important;
+  }
+  .a4-sheet {
+    box-shadow: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   .a4-page {
+    width: 100% !important;
     min-height: 0 !important;
     padding: 2mm 4mm !important;
+    box-sizing: border-box !important;
   }
   .a4-page-first {
     page-break-after: always !important;
@@ -1528,43 +1504,42 @@ body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985;
   }
   .a4-page-compact {
     display: block !important;
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: 277mm !important;
+    min-height: 268mm !important;
+    max-height: 278mm !important;
     padding: 2mm 4mm !important;
     overflow: hidden !important;
   }
   .a4-p2-pagopa {
-    padding: 6px 9px !important;
-    font-size: 8.3pt !important;
-    line-height: 1.24 !important;
+    padding: 7px 10px !important;
+    font-size: 8.5pt !important;
+    line-height: 1.25 !important;
   }
   .a4-p2-sec-title {
-    margin: 8px 0 4px !important;
-    font-size: 9pt !important;
+    margin: 9px 0 4px !important;
+    font-size: 9.1pt !important;
   }
   .a4-p2-notes {
-    font-size: 8.6pt !important;
-    line-height: 1.22 !important;
-    margin: 2px 0 6px !important;
+    font-size: 8.8pt !important;
+    line-height: 1.23 !important;
+    margin: 3px 0 7px !important;
   }
   .a4-clauses-compact {
     display: block !important;
     width: 100% !important;
-    font-size: 7.45pt !important;
-    line-height: 1.18 !important;
+    font-size: 7.65pt !important;
+    line-height: 1.21 !important;
   }
   .a4-clauses-compact p {
-    margin: 4px 0 !important;
+    margin: 4.5px 0 !important;
   }
   .a4-clauses-compact ol {
-    margin: 2.5px 0 5px 17px !important;
+    margin: 3px 0 6px 18px !important;
   }
   .a4-clauses-compact li {
-    margin-bottom: 2px !important;
+    margin-bottom: 2.3px !important;
   }
   .a4-p2-sign {
-    margin-top: 14px !important;
-    font-size: 9.4pt !important;
+    margin-top: 16px !important;
+    font-size: 9.5pt !important;
   }
 }

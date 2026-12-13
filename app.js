@@ -4777,7 +4777,7 @@
     // Modale stampa
     bindClick("btnTriggerPrintModal", () => { if (suggestedPdfBaseName) document.title = suggestedPdfBaseName; window.print(); });
     bindClick("closePrintModal", () => { restorePrintTitle(); document.getElementById("printModal").classList.add("hidden"); });
-    window.addEventListener("afterprint", restorePrintTitle);
+    // Mantiene il nome file suggerito finché resta aperta l'anteprima di stampa
 
     document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
       backdrop.addEventListener("click", ev => {
