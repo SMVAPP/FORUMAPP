@@ -1455,30 +1455,58 @@ body.view-scuolabus { --req-bg: #fffbeb; --req-border: #f59e0b; --req-ink: #9240
 body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985; }
 
 
-/* PAGINA 2 COMPATTA AUTORIZZAZIONE (FORZA 2 PAGINE TOTALI SENZA INTERRUZIONI) */
+/* PAGINA 2 EQUILIBRATA AUTORIZZAZIONE (RIEMPIE ARMONIOSAMENTE IL FOGLIO A4) */
 .a4-page-compact {
-  padding: 4mm 9mm 5mm 9mm !important;
-  min-height: auto !important;
+  display: block !important;
+  min-height: 280mm !important;
+  padding: 8mm 12mm 10mm 12mm !important;
+}
+.a4-p2-top,
+.a4-p2-bottom {
+  display: block;
+  width: 100%;
+}
+.a4-p2-pagopa {
+  margin-top: 0 !important;
+  padding: 7px 10px !important;
+  font-size: 8.5pt !important;
+  line-height: 1.26 !important;
+}
+.a4-p2-sec-title {
+  margin: 10px 0 5px !important;
+  font-size: 9.2pt !important;
+  padding: 2.5px 7px !important;
+}
+.a4-p2-notes {
+  font-size: 8.8pt !important;
+  line-height: 1.24 !important;
+  margin: 2px 0 8px !important;
 }
 .a4-clauses-compact {
-  font-size: 6.35pt !important;
-  line-height: 1.03 !important;
-  margin-top: 2px !important;
+  display: block !important;
+  width: 100%;
+  font-size: 7.55pt !important;
+  line-height: 1.19 !important;
+  margin-top: 6px !important;
 }
 .a4-clauses-compact p {
-  margin: 1.4px 0 !important;
+  margin: 4.5px 0 !important;
 }
 .a4-clauses-compact ol {
-  margin: 1px 0 2px 14px !important;
+  margin: 3px 0 6px 17px !important;
   padding: 0 !important;
 }
 .a4-clauses-compact li {
-  margin-bottom: 0.4px !important;
+  margin-bottom: 2.2px !important;
+}
+.a4-p2-sign {
+  margin-top: 16px !important;
+  font-size: 9.5pt !important;
 }
 @media print {
   @page {
     size: A4 portrait;
-    margin: 6mm 8mm;
+    margin: 7mm 9mm;
   }
   .a4-page {
     min-height: 0 !important;
@@ -1499,12 +1527,44 @@ body.view-scuole { --req-bg: #f0f9ff; --req-border: #0ea5e9; --req-ink: #075985;
     break-inside: avoid !important;
   }
   .a4-page-compact {
-    padding: 1mm 3mm !important;
-    max-height: 278mm !important;
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: 277mm !important;
+    padding: 2mm 4mm !important;
     overflow: hidden !important;
   }
+  .a4-p2-pagopa {
+    padding: 6px 9px !important;
+    font-size: 8.3pt !important;
+    line-height: 1.24 !important;
+  }
+  .a4-p2-sec-title {
+    margin: 8px 0 4px !important;
+    font-size: 9pt !important;
+  }
+  .a4-p2-notes {
+    font-size: 8.6pt !important;
+    line-height: 1.22 !important;
+    margin: 2px 0 6px !important;
+  }
   .a4-clauses-compact {
-    font-size: 6.2pt !important;
-    line-height: 1.02 !important;
+    display: block !important;
+    width: 100% !important;
+    font-size: 7.45pt !important;
+    line-height: 1.18 !important;
+  }
+  .a4-clauses-compact p {
+    margin: 4px 0 !important;
+  }
+  .a4-clauses-compact ol {
+    margin: 2.5px 0 5px 17px !important;
+  }
+  .a4-clauses-compact li {
+    margin-bottom: 2px !important;
+  }
+  .a4-p2-sign {
+    margin-top: 14px !important;
+    font-size: 9.4pt !important;
   }
 }

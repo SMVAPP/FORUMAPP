@@ -3546,19 +3546,15 @@
       ? Number(r.ANNOAUTORIZZAZIONE)
       : (r?.DATAAUTORIZZAZIONE ? Number(String(r.DATAAUTORIZZAZIONE).slice(0, 4)) : new Date().getFullYear());
 
-    // Modello con segnaposto NUM e ANNO (sostituiti con numero e anno dell'autorizzazione)
-    const template = `AUT_${sigla}_NUM_ANNO`;
-    return template
-      .replace(/\bNUM\b/g, String(numVal))
-      .replace(/\bANNO\b/g, String(annoVal))
-      .replace(/[^A-Za-z0-9_-]+/g, "_");
+    // Es. "AUTORIZZAZIONE 35/S/2025" -> "AUTORIZZAZIONE_35_S_2025" (sicuro per salvataggio PDF su Windows/Mac)
+    return `AUTORIZZAZIONE_${numVal}_${sigla}_${annoVal}`;
   }
 
   function applySuggestedPrintTitle(baseName) {
     if (!document.body.dataset.origTitle) {
       document.body.dataset.origTitle = document.title;
     }
-    suggestedPdfBaseName = String(baseName || "Documento_SMV").replace(/[^A-Za-z0-9_-]+/g, "_");
+    suggestedPdfBaseName = String(baseName || "AUTORIZZAZIONE").replace(/[\\/:*?"<>|]+/g, "_").trim();
     document.title = suggestedPdfBaseName;
     const badge = document.getElementById("suggestedPdfNameBadge");
     if (badge) {
@@ -3742,16 +3738,18 @@
 
       <div class="a4-page a4-page-last a4-page-compact">
         ${r.ANNULLATO ? `<div class="a4-watermark-cancelled">ANNULLATA</div>` : ""}
-        <div class="a4-pagopa" style="margin-top:0; padding:4px 7px; font-size:7.6pt; line-height:1.14;">
-          <p style="margin:0 0 2px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
-          <p style="margin:0 0 2px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> (Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
-          <p style="margin:0 0 2px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong> · <strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
-          <p style="margin:0;">Oppure con l'avviso di pagamento allegato: presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca); presso le <strong>Agenzie del suo Istituto Bancario</strong>; presso gli <strong>Uffici Postali</strong>.</p>
-        </div>
+        <div class="a4-p2-top">
+          <div class="a4-pagopa a4-p2-pagopa">
+            <p style="margin:0 0 3px;">Il soggetto utilizzatore si impegna a versare tempestivamente la somma complessiva comprensiva di IVA, per l'utilizzo dell'impianto nel periodo richiesto, scegliendo una delle seguenti modalità:</p>
+            <p style="margin:0 0 3px;">utilizzando il sistema <strong>PAGO PA</strong> disponibile sul sito internet <strong>www.venezze.it</strong> sezione <strong>PAGOPA SAN MARTINO DI VENEZZE</strong> (Pagamenti spontanei Anonimi), selezionare Pagamento Spontaneo - DIRITTI VARI con la seguente causale: <strong>“${fac.causalePagoPA}”</strong></p>
+            <p style="margin:0 0 3px;"><strong>presso lo sportello comunale - Ufficio Segreteria - Servizi Demografici (solo con POS)</strong> · <strong><u>dall'APP MUNICIPIUM</u></strong> - Servizi Online - Pagamenti Digitali - pagamento spontaneo - Diritti vari.</p>
+            <p style="margin:0;">Oppure con l'avviso di pagamento allegato: presso gli <strong>Esercizi Commerciali</strong> autorizzati all'incasso PAGOPA (SISAL, Lottomatica, Banca); presso le <strong>Agenzie del suo Istituto Bancario</strong>; presso gli <strong>Uffici Postali</strong>.</p>
+          </div>
 
-        <div class="a4-section-title" style="margin:4px 0 2px; font-size:8.2pt; padding:1.5px 6px;">NOTE PARTICOLARI</div>
-        <div class="a4-notes-line" style="font-size:7.8pt; line-height:1.12; margin:1px 0 3px;">${noteText}</div>
-        ${giuntaNote}
+          <div class="a4-section-title a4-p2-sec-title">NOTE PARTICOLARI</div>
+          <div class="a4-notes-line a4-p2-notes">${noteText}</div>
+          ${giuntaNote}
+        </div>
 
         <div class="a4-clauses a4-clauses-compact">
           <p>La presente autorizzazione non permette al titolare altre attività per le quali sono prescritte apposite autorizzazioni ed è accordata: a) senza pregiudizio dei diritti di terzi; b) con l'obbligo di riparare tutti gli eventuali danni derivanti dall'occupazione e di riconsegnare lo spazio assegnato nello stesso stato in cui si trovava al momento della consegna. L'Amministrazione Comunale declina ogni responsabilità per danni a cose e persone che si dovessero verificare durante l'effettuazione dell'iniziativa in questione, responsabilità che si intende a carico del richiedente, come da assunzione di responsabilità pervenuta unitamente alla richiesta di utilizzo dell'impianto. La presente autorizzazione è comunque subordinata all'osservanza di tutte le disposizioni in materia di pubblici spettacoli, di igiene e di sicurezza e prevenzione incendi.</p>
@@ -3788,13 +3786,14 @@
           </ol>
         </div>
 
-        ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin-top:3px; font-size:8pt;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
-
-        <div class="a4-sign-row" style="margin-top:6px; font-size:8.6pt;">
-          <div>${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
-          <div style="text-align:center;">
-            <strong>Firmato</strong><br/>
-            <strong>${esc(r.FIRMA || "Dott. Guido Poli")}</strong>
+        <div class="a4-p2-bottom">
+          ${r.ANNULLATO ? `<p style="color:#991239; font-weight:bold; margin:0 0 4px; font-size:8.5pt;">ATTO ANNULLATO in data ${fmtDateIt(r.DATAANNULLATO)} — Motivo: ${esc(r.MOTIVIANNULLATO)}</p>` : ""}
+          <div class="a4-sign-row a4-p2-sign">
+            <div>${new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
+            <div style="text-align:center;">
+              <strong>Firmato</strong><br/>
+              <strong>${esc(r.FIRMA || "Dott. Guido Poli")}</strong>
+            </div>
           </div>
         </div>
       </div>
