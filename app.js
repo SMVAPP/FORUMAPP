@@ -87,7 +87,26 @@
     const op = document.getElementById("operatorName").value.trim() || "Operatore";
     state.db.meta.updatedAt = new Date().toISOString();
     state.db.meta.updatedBy = op;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
+    } catch (err) {
+      // Fallback: se localStorage è pieno (es. allegati), prova a salvare una copia leggera senza dataUrl
+      try {
+        const slim = JSON.parse(JSON.stringify(state.db));
+        ["Prenotazioni", "Prenotazioni_CASA", "Prenotazioni_SALA"].forEach(tbl => {
+          (slim[tbl] || []).forEach(r => {
+            if (Array.isArray(r._attachments)) {
+              r._attachments = r._attachments.map(({ dataUrl, ...meta }) => ({ ...meta, _strippedLocal: true }));
+            }
+          });
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+        toast("Spazio localStorage quasi pieno: allegati tenuti sull'archivio JSON condiviso.");
+      } catch (e2) {
+        console.warn("Quota localStorage superata:", e2);
+        toast("Attenzione: quota browser superata. Usa 'Salva e Chiudi' per salvare su file JSON.");
+      }
+    }
     if (markDirty) {
       fsState.hasUnsavedChanges = true;
     }
@@ -3081,13 +3100,19 @@
         : Number(r.ID) > 0 ? `Modifica Domanda #${r.ID}` : `Nuova Domanda · ${fac.shortName}`;
 
     // Popola dropdown anagrafiche
+    const sortedPersons = (state.db.Anagrafica || []).slice().sort((a, b) =>
+      String(a.COGNOME || "").localeCompare(String(b.COGNOME || ""), "it", { sensitivity: "base" })
+    );
     const pSel = document.getElementById("f_pick_person");
     pSel.innerHTML = `<option value="">-- Seleziona persona da anagrafica --</option>` +
-      state.db.Anagrafica.map(p => `<option value="${p.IDANAG}">${esc(p.COGNOME)} (${esc(p.CITTAPERSONA || "")})</option>`).join("");
+      sortedPersons.map(p => `<option value="${p.IDANAG}">${esc(p.COGNOME)} (${esc(p.CITTAPERSONA || "")})</option>`).join("");
 
+    const sortedAssocs = (state.db.Associazioni || []).slice().sort((a, b) =>
+      String(a.DENOMINAZIONE || "").localeCompare(String(b.DENOMINAZIONE || ""), "it", { sensitivity: "base" })
+    );
     const aSel = document.getElementById("f_pick_assoc");
     aSel.innerHTML = `<option value="">-- Seleziona associazione da anagrafica --</option>` +
-      state.db.Associazioni.map(a => `<option value="${a.ID}">${esc(a.DENOMINAZIONE)} (${esc(a.CITTAASSOCIAZIONE || "")})</option>`).join("");
+      sortedAssocs.map(a => `<option value="${a.ID}">${esc(a.DENOMINAZIONE)} (${esc(a.CITTAASSOCIAZIONE || "")})</option>`).join("");
 
     // Tipo soggetto
     const isPriv = r.PRIVATO !== false;
