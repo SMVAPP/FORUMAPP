@@ -2873,9 +2873,12 @@
               </div>
             </div>
 
-            <div class="field" style="margin-bottom:12px;">
-              <label for="set_memo_url">Collegamento rapido MEMO (URL per impegni e scadenze dell'operatore)</label>
-              <input type="url" id="set_memo_url" value="${esc(settings.memoUrl || "")}" placeholder="es. https://smvapp.github.io/memo/" style="width:100%;" />
+            <div class="fieldset-box" style="margin:12px 0; background: var(--lilac-50); border-color: var(--lilac-200);">
+              <div class="fieldset-title" style="margin-bottom:6px; color: var(--lilac-700);">Collegamento rapido MEMO · Impegni &amp; Scadenze Operatore</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <input type="url" id="set_memo_url" value="${esc(settings.memoUrl || "")}" placeholder="es. https://smvapp.github.io/memo/" style="flex:1; min-width:220px;" />
+                <button type="button" class="btn btn-sm btn-secondary" id="btnTestOpenMemo">↗ Apri MEMO</button>
+              </div>
             </div>
 
             <div class="grid-2" style="align-items:end;">
@@ -2937,6 +2940,12 @@
       </div>
     `;
 
+    bindClick("btnTestOpenMemo", () => {
+      const el = document.getElementById("set_memo_url");
+      const u = (el ? el.value : getArchiveSettings().memoUrl || "").trim();
+      if (!u) return alert("Inserisci prima l'indirizzo (URL) di MEMO.");
+      window.open(u, "_blank", "noopener");
+    });
     bindClick("btnChooseDefaultFolder", selectDefaultArchiveFolder);
     bindClick("btnCopyFolderPath", async () => {
       const pVal = document.getElementById("set_archive_folder_path").value.trim();
