@@ -1604,7 +1604,7 @@
           <input type="text" id="regSearch" placeholder="Cerca per nome${isAssoc ? " dell'associazione" : " e cognome"}..." value="${esc(state.filters.search)}" />
           <button type="button" class="btn btn-primary" id="btnAddReg" data-reg-table="${tableName}">+ ${isAssoc ? "Nuova Associazione" : "Nuova Persona Fisica"}</button>
         </div>
-        <div class="text-sm text-muted" style="margin-bottom: 12px;">
+        <div class="text-sm text-muted" id="regCountLabel" style="margin-bottom: 12px;">
           <strong>${filtered.length}</strong> ${isAssoc ? "associazioni/enti" : "persone fisiche"} · Clicca su un nominativo per aprire la scheda, l'associazione collegata, l'elenco autorizzazioni per anno o avviare una nuova autorizzazione.
         </div>
         <div class="table-wrap">
@@ -1616,7 +1616,7 @@
                   : "<th>Nome e Cognome</th><th>Codice Fiscale</th><th>Comune Residenza</th><th>Contatti</th><th>Azioni</th>"}
               </tr>
             </thead>
-            <tbody>
+            <tbody id="regTableBody">
               ${filtered.map(r => {
                 const recId = isAssoc ? r.ID : r.IDANAG;
                 if (isAssoc) {
@@ -1657,10 +1657,63 @@
       </div>
     `;
 
-    document.getElementById("regSearch").addEventListener("input", e => {
-      state.filters.search = e.target.value;
-      renderRegistryView(container, tableName);
-    });
+    const regSearchInput = document.getElementById("regSearch");
+    const regCountEl = document.getElementById("regCountLabel");
+    const regTbodyEl = document.getElementById("regTableBody");
+
+    const buildRegistryRowsHtml = rows => rows.map(r => {
+      const recId = isAssoc ? r.ID : r.IDANAG;
+      if (isAssoc) {
+        return `
+          <tr class="clickable-row" onclick="window.SpaziApp.openRegistryDetail('Associazioni', ${recId})">
+            <td><strong>${esc(r.DENOMINAZIONE)}</strong><br><span class="text-xs text-muted">${esc(r.INDIRIZZOASSOCIAZIONE || "")}</span></td>
+            <td class="mono"><strong>${esc(r.PIVA || "—")}</strong>${r.CF ? `<br><span class="text-xs text-muted">C.F. ${esc(r.CF)}</span>` : ""}</td>
+            <td>${esc(r.CITTAASSOCIAZIONE || "—")}</td>
+            <td>${esc(r.COGNOME || "—")} ${r.QUALITA ? `<span class="text-xs text-muted">(${esc(r.QUALITA)})</span>` : ""}</td>
+            <td>${esc(r.MAIL || "")}<br><span class="text-xs text-muted">${esc(r.TELEFONO || "")}</span></td>
+            <td onclick="event.stopPropagation();">
+              <div style="display:flex; gap:5px;">
+                <button class="btn btn-sm btn-secondary" onclick="window.SpaziApp.openRegistryDetail('Associazioni', ${recId})">Apri scheda</button>
+                <button class="btn btn-sm btn-danger" onclick="window.SpaziApp.deleteRegistry('Associazioni', ${recId})">Elimina</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }
+      return `
+        <tr class="clickable-row" onclick="window.SpaziApp.openRegistryDetail('Anagrafica', ${recId})">
+          <td><strong>${esc(r.COGNOME)}</strong><br><span class="text-xs text-muted">${esc(r.INDIRIZZOPERSONA || "")}</span></td>
+          <td class="mono"><strong>${esc(r.CFPERSONA || "—")}</strong></td>
+          <td>${esc(r.CITTAPERSONA || "—")}</td>
+          <td>${esc(r.MAILPRIVATO || "")}<br><span class="text-xs text-muted">${esc(r.CELLULARE || "")}</span></td>
+          <td onclick="event.stopPropagation();">
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-sm btn-secondary" onclick="window.SpaziApp.openRegistryDetail('Anagrafica', ${recId})">Apri scheda</button>
+              <button class="btn btn-sm btn-danger" onclick="window.SpaziApp.deleteRegistry('Anagrafica', ${recId})">Elimina</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("") || `<tr><td colspan="6" class="text-muted">Nessuna scheda trovata. Clicca sul pulsante in alto per inserirne una nuova.</td></tr>`;
+
+    if (regSearchInput) {
+      regSearchInput.addEventListener("input", e => {
+        const q = e.target.value;
+        state.filters.search = q;
+        const termNow = q.trim().toLowerCase();
+        const nextFiltered = list.filter(item => {
+          if (!termNow) return true;
+          const nameVal = String(isAssoc ? (item.DENOMINAZIONE || "") : (item.COGNOME || "")).toLowerCase();
+          return nameVal.includes(termNow);
+        });
+        if (regCountEl) {
+          regCountEl.innerHTML = `<strong>${nextFiltered.length}</strong> ${isAssoc ? "associazioni/enti" : "persone fisiche"} · Clicca su un nominativo per aprire la scheda, l'associazione collegata, l'elenco autorizzazioni per anno o avviare una nuova autorizzazione.`;
+        }
+        if (regTbodyEl) {
+          regTbodyEl.innerHTML = buildRegistryRowsHtml(nextFiltered);
+        }
+      });
+    }
     const addRegBtn = document.getElementById("btnAddReg");
     if (addRegBtn) addRegBtn.onclick = () => openRegistryFormModal(tableName, null);
   }
