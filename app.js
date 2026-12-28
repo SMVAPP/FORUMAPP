@@ -162,6 +162,21 @@
     const stampId = Number(String(Date.now()).slice(-9));
     return Math.max(seqMax + 1, stampId);
   }
+  
+  function preserveInputFocus(inputId, rerenderFn) {
+    const el = document.getElementById(inputId);
+    const start = el && typeof el.selectionStart === "number" ? el.selectionStart : null;
+    const end = el && typeof el.selectionEnd === "number" ? el.selectionEnd : null;
+    rerenderFn();
+    const nextEl = document.getElementById(inputId);
+    if (nextEl) {
+      nextEl.focus();
+      if (start !== null && end !== null) {
+        try { nextEl.setSelectionRange(start, end); } catch {}
+      }
+    }
+  }
+
   function bindClick(id, fn) {
     const el = document.getElementById(id);
     if (el) el.addEventListener("click", fn);
@@ -1310,7 +1325,7 @@
 
     document.getElementById("payFilterSubject").addEventListener("input", e => {
       state.filters.paySubject = e.target.value;
-      renderPaymentsView(container);
+      preserveInputFocus("payFilterSubject", () => renderPaymentsView(container));
     });
     document.getElementById("payFilterYear").addEventListener("change", e => {
       state.filters.payYear = e.target.value;
@@ -1570,7 +1585,7 @@
 
     document.getElementById("facSearch").addEventListener("input", e => {
       state.filters.search = e.target.value;
-      renderFacilityView(container, tableName);
+      preserveInputFocus("facSearch", () => renderFacilityView(container, tableName));
     });
     document.getElementById("facYear").addEventListener("change", e => {
       state.filters.year = e.target.value;
@@ -2034,7 +2049,7 @@
     });
     document.getElementById("detailAuthSearch").addEventListener("input", e => {
       activeDetailContext.searchFilter = e.target.value;
-      openRegistryDetailModal(tableName, id, true);
+      preserveInputFocus("detailAuthSearch", () => openRegistryDetailModal(tableName, id, true));
     });
 
     document.getElementById("registryDetailModal").classList.remove("hidden");
@@ -2858,6 +2873,11 @@
               </div>
             </div>
 
+            <div class="field" style="margin-bottom:12px;">
+              <label for="set_memo_url">Collegamento rapido MEMO (URL per impegni e scadenze dell'operatore)</label>
+              <input type="url" id="set_memo_url" value="${esc(settings.memoUrl || "")}" placeholder="es. https://smvapp.github.io/memo/" style="width:100%;" />
+            </div>
+
             <div class="grid-2" style="align-items:end;">
               <div class="field">
                 <label for="set_archive_filename">Nome file unico dell'archivio</label>
@@ -2931,9 +2951,11 @@
     bindClick("btnSaveSettingsName", () => {
       const val = document.getElementById("set_archive_filename").value.trim() || "archivio-spazi.json";
       const pathVal = document.getElementById("set_archive_folder_path").value.trim();
+      const memoEl = document.getElementById("set_memo_url");
       const cur = getArchiveSettings();
       cur.fileName = val.endsWith(".json") ? val : `${val}.json`;
       cur.folderPath = pathVal;
+      cur.memoUrl = memoEl ? memoEl.value.trim() : "";
       saveArchiveSettings(cur);
       updateArchiveBanner();
       renderSettingsView(container);
@@ -4149,11 +4171,12 @@
         return {
           fileName: (parsed.fileName || "archivio-spazi.json").trim() || "archivio-spazi.json",
           folderHint: parsed.folderHint || "",
-          folderPath: (parsed.folderPath || "").trim()
+          folderPath: (parsed.folderPath || "").trim(),
+          memoUrl: (parsed.memoUrl || "").trim()
         };
       }
     } catch {}
-    return { fileName: "archivio-spazi.json", folderHint: "", folderPath: "" };
+    return { fileName: "archivio-spazi.json", folderHint: "", folderPath: "", memoUrl: "" };
   }
 
   function saveArchiveSettings(settings) {
@@ -4468,6 +4491,16 @@
 
     document.querySelectorAll(".nav-item").forEach(btn => {
       btn.addEventListener("click", () => setView(btn.dataset.view));
+    });
+    bindClick("navOpenMemoBtn", () => {
+      const settings = getArchiveSettings();
+      const memoUrl = (settings.memoUrl || "").trim();
+      if (memoUrl) {
+        window.open(memoUrl, "_blank", "noopener");
+      } else {
+        setView("impostazioni");
+        toast("Inserisci l'indirizzo di MEMO in Impostazioni Cartella & File per aprirlo con un clic.");
+      }
     });
     bindClick("mobileMenuBtn", () => {
       document.getElementById("sidebar").classList.toggle("open");
